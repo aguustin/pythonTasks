@@ -32,6 +32,8 @@ const FIELD_LABELS: Record<string, string> = {
   start_date: 'el inicio',
   visibility: 'el acceso',
   organization_role: 'el permiso de la organización',
+  custom: 'los campos personalizados',
+  dependencies: 'las dependencias',
 }
 
 /** "a", "a y b", "a, b y c". */
@@ -74,7 +76,10 @@ export function activityText(a: Pick<Activity, 'verb' | 'verb_display' | 'data'>
     case 'task_created':
       if (d.parent_title) return inTask ? `la creó como subtarea de ${quoted(d.parent_title)}` : `creó la subtarea ${t} en ${quoted(d.parent_title)}`
       return inTask ? 'creó la tarea' : `creó la tarea ${t}`
-    case 'task_updated': return inTask ? `cambió ${fieldsText(d)}` : `cambió ${fieldsText(d)} de ${t}`
+    case 'task_updated': {
+      const base = inTask ? `cambió ${fieldsText(d)}` : `cambió ${fieldsText(d)} de ${t}`
+      return d.automation ? `${base} (automático: ${str(d.automation)})` : base
+    }
     case 'task_moved':
       return `${inTask ? 'la movió' : `movió ${t}`} de ${str(d.from_column)} a ${str(d.to_column)}`
     case 'task_deleted': return `eliminó la tarea ${t}`

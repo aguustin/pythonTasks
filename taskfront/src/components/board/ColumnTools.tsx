@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { ActionMenu, type MenuItem } from '@/components/ui/ActionMenu'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { SelectBox } from '@/components/ui/Select'
 import type { ActionResult } from '@/lib/forms'
 import { plural } from '@/lib/format'
 import type { Column } from '@/lib/tasks'
@@ -139,10 +140,10 @@ export function DeleteColumnDialog({ column, columns, tasks, onClose, onConfirm 
       {tasks > 0 ? (
         <label className="block">
           <span className="text-muted">Tiene {plural(tasks, 'tarea', 'tareas')}. ¿A qué columna las pasamos?</span>
-          <select value={moveTo ?? ''} onChange={(e) => setTarget(Number(e.target.value))} aria-label="Columna de destino"
-            className="mt-2 h-9 w-full rounded-[var(--radius-field)] border border-input-border bg-field px-2.5 text-[13px] outline-none focus-visible:border-focus">
+          <SelectBox value={moveTo ?? ''} onChange={(e) => setTarget(Number(e.target.value))} aria-label="Columna de destino"
+            className="mt-2 w-full">
             {others.map((c) => <option key={c.id} value={c.id}>{c.name}{c.is_done ? ' (terminadas)' : ''}</option>)}
-          </select>
+          </SelectBox>
         </label>
       ) : (
         <p className="text-muted">La columna está vacía. No se puede deshacer.</p>

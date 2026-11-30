@@ -81,3 +81,25 @@ class ReportTests(BaseAPITest):
         outsider = self.make_user('outsider')
         self.assertEqual(self.report(outsider).status_code, 404)
         self.assertEqual(Task.objects.count(), 2)
+
+
+class ReportStatsTests(BaseAPITest):
+    def test_percentile_and_on_time(self):
+        from boards.reports import _resolution_stats, percentile
+        self.assertEqual(percentile([], 50), None)
+        self.assertEqual(percentile([1, 2, 3, 4], 50), 2)
+        self.assertEqual(percentile([1, 2, 3, 4, 10], 85), 10)
+        stats = _resolution_stats([(1.0, True), (3.0, False), (2.0, None)])
+        self.assertEqual((stats['median_days'], stats['on_time_rate'], stats['with_due']), (2.0, 50, 2))
+
+    def test_report_has_projects_and_resolution(self):
+        owner = self.make_user('owner')
+        org = self.make_org(owner)
+        board = self.make_board(owner, org, title='P')['id']
+        self.as_user(owner)
+        task = self.make_task(board, title='T', due_date='2099-01-01')['id']
+        self.client.post(f'/api/v1/tasks/{task}/complete/')
+        data = self.client.get(f'/api/v1/organizations/{org.id}/reports/?weeks=4').data
+        self.assertEqual(data['totals']['on_time_rate'], 100)
+        self.assertEqual(data['projects'][0]['title'], 'P')
+        self.assertEqual(data['projects'][0]['completed'], 1)

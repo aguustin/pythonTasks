@@ -20,7 +20,7 @@ import { Avatar } from '@/components/ui/Badges'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Field, TextArea } from '@/components/ui/Field'
-import { Select } from '@/components/ui/Select'
+import { Select, SelectBox } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/Toast'
 import { plural } from '@/lib/format'
 import { BOARD_ROLE_HINTS, BOARD_ROLE_LABELS, STATUS_LABELS, type BoardRole, type Project, type ProjectMember, type ProjectStatus } from '@/lib/projects'
@@ -219,11 +219,11 @@ export function AccessAndMembers({ project, members, orgPeople, myUserId }: {
                     <span className="text-xs font-medium text-muted">{BOARD_ROLE_LABELS[m.role]}</span>
                   ) : (
                     <>
-                      <select aria-label={`Permiso de ${m.user.full_name}`} value={m.role} disabled={pending}
+                      <SelectBox aria-label={`Permiso de ${m.user.full_name}`} value={m.role} disabled={pending}
                         onChange={(e) => changeRole(m, e.target.value as BoardRole)}
-                        className="h-8 rounded-[var(--radius-sm)] border border-input-border bg-field px-2 text-[13px]">
+                        size="sm">
                         {ROLES.map((r) => <option key={r} value={r}>{BOARD_ROLE_LABELS[r]}</option>)}
-                      </select>
+                      </SelectBox>
                       <button type="button" onClick={() => askRemove(m)} disabled={pending} aria-label={`Quitar a ${m.user.full_name} del proyecto`}
                         className="grid size-8 place-items-center rounded-[var(--radius-sm)] text-muted hover:bg-danger-bg hover:text-danger">
                         <UserMinus aria-hidden size={16} />

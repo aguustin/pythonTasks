@@ -88,9 +88,21 @@ test('filtros: vencimiento con la semántica de la API', () => {
 test('filtros: lectura y escritura en la URL', () => {
   const p = new URLSearchParams('tarea=5&responsable=x&prioridad=urgent&vence=week&mias=1&q=pan')
   const f = parseFilters(p)
-  assert.deepEqual(f, { q: 'pan', assignee: '', priority: 'urgent', due: 'week', label: '', mine: true })
+  assert.deepEqual(f, { q: 'pan', assignee: '', priority: 'urgent', due: 'week', label: '', field: '', mine: true })
   assert.equal(activeFilters(f), 4)
   assert.equal(writeFilters(p, EMPTY_FILTERS).toString(), 'tarea=5')
+  assert.equal(parseFilters(new URLSearchParams('campo=3:a1b2')).field, '3:a1b2')
+  assert.equal(parseFilters(new URLSearchParams('campo=x')).field, '')
+})
+
+test('filtro por campo personalizado', () => {
+  const fields = [{ id: 3, name: 'Zona', kind: 'select', options: [{ id: 'n', label: 'Norte' }], position: 0 }] as const
+  const ctx = { userId: 1, today: '2026-11-30', done: false, fields: [...fields] as never }
+  const task = (custom: Record<string, string>) => ({ id: 1, title: 'x', description: '', assignees: [], priority: 'medium', due_date: null, custom }) as never
+  assert.equal(matchesFilters(task({ 3: 'n' }), { ...EMPTY_FILTERS, field: '3:n' }, ctx), true)
+  assert.equal(matchesFilters(task({}), { ...EMPTY_FILTERS, field: '3:n' }, ctx), false)
+  assert.equal(matchesFilters(task({}), { ...EMPTY_FILTERS, field: '3:vacio' }, ctx), true)
+  assert.equal(matchesFilters(task({}), { ...EMPTY_FILTERS, field: '9:n' }, ctx), true) // campo borrado: no filtra
 })
 
 test('las subtareas no son tarjetas del tablero', () => {

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { SelectBox } from '@/components/ui/Select'
 
 const TIME_ZONE = 'America/Argentina/Buenos_Aires'
 const short = (iso: string) =>
@@ -61,13 +62,13 @@ export function WeeklyChart({ weeks }: { weeks: { start: string; completed: numb
       </div>
 
       {/* Navegación con teclado por semana + tabla para lectores de pantalla. */}
-      <label className="mt-3 flex items-center gap-2 text-[12px] text-subtle">
+      <label className="mt-3 flex items-center gap-2 text-[12px] text-subtle print:hidden">
         <span>Ver semana</span>
-        <select value={active ?? ''} onChange={(e) => setActive(e.target.value === '' ? null : Number(e.target.value))}
-          className="h-7 rounded-[var(--radius-sm)] border border-input-border bg-field px-1.5 text-[12px] text-text outline-none focus-visible:border-focus">
+        <SelectBox value={active ?? ''} onChange={(e) => setActive(e.target.value === '' ? null : Number(e.target.value))}
+          size="xs">
           <option value="">—</option>
           {weeks.map((w, i) => <option key={w.start} value={i}>{short(w.start)}: {w.completed} completadas</option>)}
-        </select>
+        </SelectBox>
       </label>
       <table className="sr-only">
         <caption>Tareas completadas y creadas por semana</caption>

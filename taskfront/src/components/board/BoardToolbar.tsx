@@ -1,5 +1,6 @@
 'use client'
 
+import { filterableFields, type CustomField } from '@/lib/fields'
 import { ChevronDown, Search, UserRound, X } from 'lucide-react'
 
 import {
@@ -23,11 +24,12 @@ function FilterSelect({ label, value, onChange, children }: { label: string; val
 }
 
 /** Filtros del tablero (S4). Viven en la URL para poder compartir la vista filtrada. */
-export function BoardToolbar({ filters, onChange, people, labels, visible, total }: {
+export function BoardToolbar({ filters, onChange, people, labels, fields = [], visible, total }: {
   filters: BoardFilters
   onChange: (f: BoardFilters) => void
   people: PersonWithRole[]
   labels: Label[]
+  fields?: CustomField[]
   visible: number
   total: number
 }) {
@@ -64,6 +66,19 @@ export function BoardToolbar({ filters, onChange, people, labels, visible, total
         <FilterSelect label="Etiqueta" value={filters.label} onChange={(v) => set('label', v)}>
           <option value="">Etiqueta: todas</option>
           {labels.map((l) => <option key={l.id} value={String(l.id)}>{l.name}</option>)}
+        </FilterSelect>
+      )}
+      {filterableFields(fields).length > 0 && (
+        <FilterSelect label="Campo personalizado" value={filters.field} onChange={(v) => set('field', v)}>
+          <option value="">Campo: todos</option>
+          {filterableFields(fields).map((f) => (
+            <optgroup key={f.id} label={f.name}>
+              {f.kind === 'select'
+                ? f.options.map((o) => <option key={o.id} value={`${f.id}:${o.id}`}>{f.name}: {o.label}</option>)
+                : <option value={`${f.id}:si`}>{f.name}: Sí</option>}
+              <option value={`${f.id}:vacio`}>{f.name}: {f.kind === 'select' ? 'sin valor' : 'No'}</option>
+            </optgroup>
+          ))}
         </FilterSelect>
       )}
       <FilterSelect label="Vencimiento" value={filters.due} onChange={(v) => set('due', v as DueFilter | '')}>

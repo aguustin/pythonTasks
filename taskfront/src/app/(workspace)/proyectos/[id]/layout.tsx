@@ -20,6 +20,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<'/
           { key: 'tablero', label: 'Tablero', href: base },
           { key: 'lista', label: 'Lista', href: `${base}/lista` },
           { key: 'calendario', label: 'Calendario', href: `${base}/calendario` },
+          { key: 'cronograma', label: 'Cronograma', href: `${base}/cronograma` },
           { key: 'actividad', label: 'Actividad', href: `${base}/actividad` },
           ...(isLeader(project) ? [{ key: 'configuracion', label: 'Configuración', href: `${base}/configuracion` }] : []),
         ]}

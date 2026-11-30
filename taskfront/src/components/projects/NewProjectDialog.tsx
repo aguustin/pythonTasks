@@ -9,6 +9,7 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Field, TextArea } from '@/components/ui/Field'
+import { SelectBox } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/Toast'
 import { plural } from '@/lib/format'
 import { PROJECT_COLORS } from '@/lib/palette'
@@ -94,11 +95,11 @@ export function NewProjectButton({ organization, people }: { organization: strin
                         <span className="truncate">{p.full_name}</span>
                       </label>
                       {checked && (
-                        <select aria-label={`Permiso de ${p.full_name}`} value={members[p.id]}
+                        <SelectBox aria-label={`Permiso de ${p.full_name}`} value={members[p.id]}
                           onChange={(e) => setMembers((m) => ({ ...m, [p.id]: e.target.value as BoardRole }))}
-                          className="h-7 rounded-[var(--radius-sm)] border border-input-border bg-field px-1.5 text-xs">
+                          size="xs">
                           {(['editor', 'viewer', 'admin'] as BoardRole[]).map((r) => <option key={r} value={r}>{BOARD_ROLE_LABELS[r]}</option>)}
-                        </select>
+                        </SelectBox>
                       )}
                     </li>
                   )

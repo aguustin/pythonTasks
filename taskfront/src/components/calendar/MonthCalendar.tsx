@@ -22,8 +22,10 @@ function ChipBody<T extends CalendarTask>({ task, compact, day }: { task: T; com
   return (
     <>
       <span aria-hidden style={colorVars(task.color)} className="size-2 shrink-0 rounded-[2px] bg-[var(--pc)] dark:bg-[var(--pc-dark)]" />
-      <span className={`min-w-0 flex-1 ${compact ? 'truncate' : 'line-clamp-2'}`}>{task.title}</span>
-      {dueHere && <span className="shrink-0 rounded border border-border px-1 font-mono text-[9.5px] text-subtle">vence</span>}
+      <span className={`min-w-0 flex-1 ${compact ? 'truncate' : 'line-clamp-2'}`}>
+        {task.title}
+        {dueHere && <span className="ml-1 whitespace-nowrap font-mono text-[10px] text-subtle">· vence</span>}
+      </span>
     </>
   )
 }

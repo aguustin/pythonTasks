@@ -4,7 +4,8 @@ from rest_framework import serializers
 from accounts.models import User
 from accounts.serializers import UserPublicSerializer
 from boards.access import RoleCache, board_role, has_role
-from boards.models import Activity, Board, BoardMember, BoardRole, BoardTeam, ChecklistItem, Column, Comment, Label, Task
+from boards.custom_fields import clean_custom_value, visible_custom
+from boards.models import Activity, AutomationRule, Board, BoardMember, BoardRole, BoardTeam, ChecklistItem, Column, Comment, CustomField, Label, Priority, Task
 from workspaces.models import Membership, Team
 
 
@@ -158,6 +159,114 @@ class LabelSerializer(serializers.ModelSerializer):
         return value
 
 
+class AutomationRuleSerializer(serializers.ModelSerializer):
+    """Regla de automatización. Cada acción exige solo su dato; el resto se limpia."""
+
+    column = serializers.PrimaryKeyRelatedField(queryset=Column.objects.all(), required=False, allow_null=True)
+    user = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), required=False, allow_null=True)
+    label = serializers.PrimaryKeyRelatedField(queryset=Label.objects.all(), required=False, allow_null=True)
+    summary = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AutomationRule
+        fields = ['id', 'trigger', 'column', 'action', 'audience', 'user', 'label', 'priority', 'days', 'enabled', 'summary', 'created_at']
+        read_only_fields = ['id', 'summary', 'created_at']
+
+    def get_summary(self, rule):
+        from boards.automations import describe
+        return describe(rule)
+
+    def validate(self, attrs):
+        board = self.context['board']
+        A, T = AutomationRule.Action, AutomationRule.Trigger
+        merged = {f: attrs.get(f, getattr(self.instance, f, None)) for f in
+                  ['trigger', 'column', 'action', 'audience', 'user', 'label', 'priority', 'days']}
+        if self.instance and set(attrs) - {'enabled'}:
+            raise serializers.ValidationError('Una regla solo se puede pausar o activar; para cambiarla, borrala y creá otra.')
+        if self.instance:
+            return attrs
+        if merged['trigger'] == T.TASK_MOVED:
+            if not merged['column'] or merged['column'].board_id != board.pk:
+                raise serializers.ValidationError({'column': 'Elegí una columna de este proyecto.'})
+        else:
+            attrs['column'] = None
+        action = merged['action']
+        keep = {
+            A.NOTIFY: {'audience', 'user'}, A.ASSIGN: {'user'}, A.SET_PRIORITY: {'priority'},
+            A.ADD_LABEL: {'label'}, A.SET_DUE: {'days'},
+        }.get(action, set())
+        if action == A.NOTIFY and merged['audience'] not in AutomationRule.Audience.values:
+            raise serializers.ValidationError({'audience': 'Elegí a quién avisar.'})
+        needs_user = action == A.ASSIGN or (action == A.NOTIFY and merged['audience'] == AutomationRule.Audience.USER)
+        if needs_user and (not merged['user'] or board_role(merged['user'], board) is None):
+            raise serializers.ValidationError({'user': 'Elegí una persona con acceso al proyecto.'})
+        if action == A.SET_PRIORITY and merged['priority'] not in Priority.values:
+            raise serializers.ValidationError({'priority': 'Elegí una prioridad.'})
+        if action == A.ADD_LABEL and (not merged['label'] or merged['label'].board_id != board.pk):
+            raise serializers.ValidationError({'label': 'Elegí una etiqueta de este proyecto.'})
+        if action == A.SET_DUE and (merged['days'] is None or not 0 <= merged['days'] <= 365):
+            raise serializers.ValidationError({'days': 'Indicá entre 0 y 365 días.'})
+        # Limpiar lo que no usa esta acción.
+        defaults = {'audience': '', 'user': None, 'label': None, 'priority': '', 'days': None}
+        for f, empty in defaults.items():
+            if f not in keep or (f == 'user' and not needs_user):
+                attrs[f] = empty
+        return attrs
+
+
+class CustomFieldSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CustomField
+        fields = ['id', 'name', 'kind', 'options', 'position']
+        read_only_fields = ['id', 'position']
+
+    def validate_name(self, value):
+        value = ' '.join(value.split())
+        if not value:
+            raise serializers.ValidationError('Poné un nombre para el campo.')
+        clash = CustomField.objects.filter(board=self.context['board'], name__iexact=value)
+        if self.instance:
+            clash = clash.exclude(pk=self.instance.pk)
+        if clash.exists():
+            raise serializers.ValidationError('Ya hay un campo con ese nombre en el proyecto.')
+        return value
+
+    def validate_kind(self, value):
+        if self.instance and value != self.instance.kind:
+            raise serializers.ValidationError('El tipo de un campo no se puede cambiar.')
+        return value
+
+    def validate(self, attrs):
+        import secrets
+
+        kind = attrs.get('kind', getattr(self.instance, 'kind', None))
+        if kind != CustomField.Kind.SELECT:
+            attrs['options'] = []
+            return attrs
+        if 'options' not in attrs and self.instance:
+            return attrs
+        raw = attrs.get('options') or []
+        if not isinstance(raw, list):
+            raise serializers.ValidationError({'options': 'Lista de opciones inválida.'})
+        known = {o['id'] for o in (self.instance.options if self.instance else [])}
+        options, seen = [], set()
+        for item in raw:
+            label = ' '.join(str((item or {}).get('label', '') if isinstance(item, dict) else item).split())[:40]
+            if not label:
+                continue
+            if label.lower() in seen:
+                raise serializers.ValidationError({'options': f'La opción «{label}» está repetida.'})
+            seen.add(label.lower())
+            oid = item.get('id') if isinstance(item, dict) else None
+            options.append({'id': oid if oid in known else secrets.token_hex(4), 'label': label})
+        if not options:
+            raise serializers.ValidationError({'options': 'Una lista necesita al menos una opción.'})
+        if len(options) > CustomField.MAX_OPTIONS:
+            raise serializers.ValidationError({'options': f'Hasta {CustomField.MAX_OPTIONS} opciones por campo.'})
+        attrs['options'] = options
+        return attrs
+
+
 class ChecklistItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = ChecklistItem
@@ -183,6 +292,9 @@ class TaskSerializer(serializers.ModelSerializer):
     checklist_done = serializers.IntegerField(read_only=True, default=0)
     subtasks_total = serializers.IntegerField(read_only=True, default=0)
     subtasks_done = serializers.IntegerField(read_only=True, default=0)
+    # Campos personalizados: al escribir se mezclan con los actuales ({id: valor}; null borra).
+    custom = serializers.JSONField(required=False)
+    blocked_by = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
     labels = LabelSerializer(many=True, read_only=True)
     label_ids = serializers.PrimaryKeyRelatedField(
         queryset=Label.objects.all(), many=True, write_only=True, required=False, source='labels'
@@ -195,7 +307,7 @@ class TaskSerializer(serializers.ModelSerializer):
             'assignees', 'assignee_ids', 'position', 'created_by', 'repeat',
             'created_at', 'updated_at', 'completed_at', 'comments_count',
             'checklist_total', 'checklist_done', 'labels', 'label_ids',
-            'parent', 'subtasks_total', 'subtasks_done',
+            'parent', 'subtasks_total', 'subtasks_done', 'custom', 'blocked_by',
         ]
         read_only_fields = ['id', 'board', 'position', 'created_by', 'created_at', 'updated_at', 'completed_at', 'parent']
 
@@ -218,6 +330,50 @@ class TaskSerializer(serializers.ModelSerializer):
         if start and due and start > due:
             raise serializers.ValidationError({'start_date': 'El inicio no puede ser posterior al vencimiento.'})
         return attrs
+
+    def _fields(self, board_id):
+        cache = self.context.setdefault('custom_fields', {})
+        if board_id not in cache:
+            cache[board_id] = {str(f.pk): f for f in CustomField.objects.filter(board_id=board_id)}
+        return cache[board_id]
+
+    def validate_custom(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError('Formato inválido.')
+        fields = self._fields(self.context['board'].pk)
+        out = {}
+        for key, raw in value.items():
+            field = fields.get(str(key))
+            if field is None:
+                raise serializers.ValidationError('Ese campo no es de este proyecto.')
+            try:
+                out[str(key)] = clean_custom_value(field, raw)
+            except ValueError as exc:
+                raise serializers.ValidationError(f'{field.name}: {exc}') from exc
+        return out
+
+    def create(self, validated_data):
+        validated_data['custom'] = {k: v for k, v in validated_data.get('custom', {}).items() if v is not None}
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        if 'custom' in validated_data:
+            merged = dict(instance.custom or {})
+            for key, value in validated_data.pop('custom').items():
+                if value is None:
+                    merged.pop(key, None)
+                else:
+                    merged[key] = value
+            instance.custom = merged
+            if not validated_data:
+                instance.save(update_fields=['custom', 'updated_at'])
+                return instance
+        return super().update(instance, validated_data)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['custom'] = visible_custom(instance.custom, self._fields(instance.board_id))
+        return data
 
     def validate_label_ids(self, labels):
         board = self.context['board']

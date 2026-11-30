@@ -140,3 +140,32 @@ export function movedDates(task: Pick<CalendarTask, 'start_date' | 'due_date'>, 
 /** "lun. 30 de nov." (para avisos). */
 export const dayLabel = (day: string) =>
   new Intl.DateTimeFormat('es-AR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(utc(day))
+
+// ── Cronograma ───────────────────────────────────────────────────────────────
+
+export const addDaysIso = (day: string, n: number) => shiftDay(day, n)
+
+/** Días de `from` a `to` (negativo si `to` es anterior). */
+export const diffDays = (from: string, to: string) => Math.round((utc(to).getTime() - utc(from).getTime()) / 86_400_000)
+
+/** Tramo de una tarea en el cronograma: de su inicio a su vencimiento (o el único día que tenga). */
+export function taskSpan(t: { start_date?: string | null; due_date?: string | null }): { from: string; to: string } | null {
+  const from = t.start_date ?? t.due_date
+  const to = t.due_date ?? t.start_date
+  return from && to ? { from, to: to < from ? from : to } : null
+}
+
+/**
+ * Rango visible del cronograma: de un lunes antes del primer día a dos semanas después del
+ * último (siempre incluye hoy y al menos 6 semanas).
+ */
+export function timelineRange(spans: { from: string; to: string }[], today: string): { start: string; days: number } {
+  let first = today
+  let last = today
+  for (const s of spans) {
+    if (s.from < first) first = s.from
+    if (s.to > last) last = s.to
+  }
+  const start = mondayOf(addDaysIso(first, -7))
+  return { start, days: Math.max(42, diffDays(start, addDaysIso(last, 14)) + 1) }
+}

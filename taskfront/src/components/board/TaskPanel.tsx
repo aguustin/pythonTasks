@@ -9,6 +9,7 @@ import { addProjectMember, followTask, getAddablePeople } from '@/app/(workspace
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useToast } from '@/components/ui/Toast'
 import { activityText, stamp, type Activity } from '@/lib/activity'
+import type { CustomField } from '@/lib/fields'
 import type { ActionResult } from '@/lib/forms'
 import type { BoardRole } from '@/lib/projects'
 import { dueLabel, dueState, PRIORITY_LABELS, REPEAT_LABELS, type Column, type Repeat, type ChecklistItem, type Comment, type Label, type Person, type PersonWithRole, type Priority, type Task } from '@/lib/tasks'
@@ -17,11 +18,13 @@ import { AssigneePicker } from './AssigneePicker'
 import { Checklist } from './Checklist'
 import { LabelPicker } from './Labels'
 import { Comments } from './Comments'
+import { Dependencies } from './Dependencies'
+import { CustomFieldsEditor } from './CustomFieldsEditor'
 import { Subtasks } from './Subtasks'
 import { DescriptionEditor } from './DescriptionEditor'
 import { PriorityTag } from './TaskCard'
 
-export type TaskChanges = Partial<{ title: string; description: string; priority: Priority; start_date: string | null; due_date: string | null; assignee_ids: number[]; repeat: Repeat; label_ids: number[] }>
+export type TaskChanges = Partial<{ title: string; description: string; priority: Priority; start_date: string | null; due_date: string | null; assignee_ids: number[]; repeat: Repeat; label_ids: number[]; custom: Record<string, string | number | boolean | null> }>
 
 type Status = 'idle' | 'saving' | 'saved' | 'error'
 
@@ -33,7 +36,7 @@ const control = 'h-9 w-full rounded-[var(--radius-field)] border border-input-bo
  * propia (?tarea=id). Cada campo se guarda solo, al salir de él o al elegir un valor; si la API
  * lo rechaza, vuelve al valor anterior y se avisa. Esc cierra.
  */
-export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLabel, onChecklistCounts, columns, currentColumn, people, me, role, canEdit, canMove, archived, today, onClose, onSave, onMove, onDelete, parentTask, subtasks, canToggleSubtask, onToggleSubtask, onCreateSubtask, onOpenTask }: {
+export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLabel, onChecklistCounts, columns, currentColumn, people, me, role, canEdit, canMove, archived, today, onClose, onSave, onMove, onDelete, parentTask, subtasks, canToggleSubtask, onToggleSubtask, onCreateSubtask, onOpenTask, fields, boardTasks, isTaskDone, onAddDependency, onRemoveDependency }: {
   projectId: number
   task: Task | null
   /** La tarea no existe o no es de este proyecto. */
@@ -64,6 +67,13 @@ export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLa
   onToggleSubtask: (task: Task, done: boolean) => void
   onCreateSubtask: (title: string) => Promise<ActionResult<Task>>
   onOpenTask: (id: number) => void
+  /** Campos personalizados del proyecto. */
+  fields: CustomField[]
+  /** Tarjetas del proyecto (para las dependencias) y cómo saber si una está terminada. */
+  boardTasks: Task[]
+  isTaskDone: (t: Task) => boolean
+  onAddDependency: (blockerId: number) => void
+  onRemoveDependency: (blockerId: number) => void
 }) {
   const toast = useToast()
   const panelRef = useRef<HTMLElement>(null)
@@ -333,9 +343,16 @@ export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLa
                   </dd>
                 </>
               )}
+              <CustomFieldsEditor fields={fields} values={shown.custom ?? {}} canEdit={canEdit}
+                onChange={(id, value) => {
+                  const next = { ...(shown.custom ?? {}) }
+                  if (value === null) delete next[String(id)]
+                  else next[String(id)] = value
+                  void save({ custom: { [String(id)]: value } }, { custom: next })
+                }} />
             </dl>
 
-            <DescriptionEditor key={shown.id} value={shown.description} canEdit={canEdit}
+            <DescriptionEditor key={`desc-${shown.id}`} value={shown.description} canEdit={canEdit}
               onSave={async (d) => { await save({ description: d }, { description: d }) }} />
 
             {!shown.parent && (
@@ -343,12 +360,17 @@ export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLa
                 canToggle={canToggleSubtask} onToggle={onToggleSubtask} onOpen={onOpenTask} onCreate={onCreateSubtask} />
             )}
 
+            {!shown.parent && (
+              <Dependencies task={shown} tasks={boardTasks} isDone={isTaskDone} today={today} canEdit={canEdit}
+                onAdd={onAddDependency} onRemove={onRemoveDependency} onOpen={onOpenTask} />
+            )}
+
             <Checklist key={`cl-${shown.id}`} taskId={shown.id} initial={detail?.checklist ?? EMPTY_CHECKLIST} loading={!detail}
               canEdit={canEdit} canToggle={canMove} onCounts={onChecklistCounts} />
 
             <hr className="border-border" />
 
-            <Comments key={shown.id} taskId={shown.id} initial={detail?.comments ?? EMPTY} loading={!detail}
+            <Comments key={`cm-${shown.id}`} taskId={shown.id} initial={detail?.comments ?? EMPTY} loading={!detail}
               me={me} role={role} archived={archived} today={today} people={people} />
 
             <details className="group/h rounded-[var(--radius-md)] border border-border">

@@ -4,11 +4,14 @@ from django.db.models import Max
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from boards.models import DEFAULT_COLUMNS, Activity, Board, BoardMember, BoardRole, ChecklistItem, Column, Label, Task
+from boards.models import CustomField, DEFAULT_COLUMNS, Activity, Board, BoardMember, BoardRole, ChecklistItem, Column, Label, Task
 
 
 def log(board, actor, verb, task=None, **data):
-    Activity.objects.create(board=board, actor=actor, verb=verb, task=task, data=data)
+    activity = Activity.objects.create(board=board, actor=actor, verb=verb, task=task, data=data)
+    from integrations.webhooks import dispatch  # evita importación circular
+    dispatch(activity)  # webhooks de la organización (se envían después del commit)
+    return activity
 
 
 # ── Regla de responsables (D18) ──────────────────────────────────────────────
@@ -224,12 +227,50 @@ def move_task(task, column, position, actor):
 
 
 def _after_move(task, source, column, actor):
+    from boards import automations
+
     log(task.board, actor, Activity.Verb.TASK_MOVED, task=task,
         title=task.title, from_column=source.name, to_column=column.name)
+    automations.run(task, actor, 'task_moved', column=column)
     if column.is_done and not source.is_done:
         from notifications.services import notify_completed  # evita importación circular
         notify_completed(task, actor)
         spawn_next_occurrence(task, actor)
+
+
+# ── Dependencias ─────────────────────────────────────────────────────────────
+
+@transaction.atomic
+def add_dependency(task, blocker, actor):
+    """`task` queda bloqueada por `blocker`. Mismo proyecto, solo tarjetas, sin ciclos."""
+    from rest_framework.exceptions import ValidationError
+
+    if blocker.pk == task.pk:
+        raise ValidationError({'blocked_by': 'Una tarea no puede bloquearse a sí misma.'})
+    if task.parent_id or blocker.parent_id:
+        raise ValidationError({'blocked_by': 'Las dependencias son entre tareas del tablero, no entre subtareas.'})
+    if task.blocked_by.filter(pk=blocker.pk).exists():
+        return task
+    # ¿`blocker` ya depende (directa o indirectamente) de `task`? Entonces sería un ciclo.
+    pending, seen = [blocker.pk], set()
+    while pending:
+        current = pending.pop()
+        if current == task.pk:
+            raise ValidationError({'blocked_by': f'«{blocker.title}» ya depende de esta tarea: se armaría un ciclo.'})
+        if current in seen:
+            continue
+        seen.add(current)
+        pending.extend(Task.blocked_by.through.objects.filter(from_task_id=current).values_list('to_task_id', flat=True))
+    task.blocked_by.add(blocker)
+    log(task.board, actor, Activity.Verb.TASK_UPDATED, task=task, title=task.title, fields=['dependencies'])
+    return task
+
+
+def remove_dependency(task, blocker_id, actor):
+    if task.blocked_by.filter(pk=blocker_id).exists():
+        task.blocked_by.remove(blocker_id)
+        log(task.board, actor, Activity.Verb.TASK_UPDATED, task=task, title=task.title, fields=['dependencies'])
+    return task
 
 
 # ── Subtareas ────────────────────────────────────────────────────────────────
@@ -253,6 +294,8 @@ def create_subtask(parent, actor, title):
         created_by=actor, title=title, completed_at=timezone.now() if column.is_done else None,
     )
     log(parent.board, actor, Activity.Verb.TASK_CREATED, task=sub, title=sub.title, parent_title=parent.title)
+    from boards import automations
+    automations.run(sub, actor, 'task_created')
     return sub
 
 
@@ -309,7 +352,7 @@ def spawn_next_occurrence(task, actor):
         board=task.board, column=column, created_by=actor, parent=task.parent,
         position=_next_subtask_position(task.parent) if task.parent_id else next_position(column),
         title=task.title, description=task.description, priority=task.priority, repeat=task.repeat,
-        start_date=start, due_date=due,
+        start_date=start, due_date=due, custom=dict(task.custom or {}),
     )
     nxt.assignees.set(task.assignees.all())
     nxt.followers.set(task.followers.all())
@@ -344,6 +387,10 @@ def duplicate_board(source, user, *, title, include_tasks=False, include_members
             board=board, name=col.name, color=col.color, is_done=col.is_done, position=col.position,
         )
     labels = {lb.pk: Label.objects.create(board=board, name=lb.name, color=lb.color) for lb in source.labels.all()}
+    fields = {
+        str(f.pk): str(CustomField.objects.create(board=board, name=f.name, kind=f.kind, options=f.options, position=f.position).pk)
+        for f in source.custom_fields.all()
+    }
     BoardMember.objects.create(board=board, user=user, role=BoardRole.ADMIN)
     if include_members and board_role(user, source) == BoardRole.ADMIN:
         for m in source.members.exclude(user=user):
@@ -360,6 +407,7 @@ def duplicate_board(source, user, *, title, include_tasks=False, include_members
             copy = Task.objects.create(
                 board=board, column=columns[t.column_id], position=t.position, created_by=user,
                 parent=copies.get(t.parent_id),
+                custom={fields[k]: v for k, v in (t.custom or {}).items() if k in fields},
                 title=t.title, description=t.description, priority=t.priority, repeat=t.repeat,
                 start_date=t.start_date if keep_dates else None,
                 due_date=t.due_date if keep_dates else None,
@@ -368,6 +416,9 @@ def duplicate_board(source, user, *, title, include_tasks=False, include_members
             copy.labels.set([labels[lb.pk] for lb in t.labels.all()])
             copy_checklist(t, copy)
             copies[t.pk] = copy
+        for t_id, copy in copies.items():  # dependencias entre tareas copiadas
+            blockers = Task.blocked_by.through.objects.filter(from_task_id=t_id).values_list('to_task_id', flat=True)
+            copy.blocked_by.set([copies[b] for b in blockers if b in copies])
     log(board, user, Activity.Verb.BOARD_CREATED, title=board.title, duplicated_from=source.title)
     return board
 

@@ -225,3 +225,12 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Impresión / "Guardar como PDF" (Reportes): papel claro, colores de los gráficos y sin cortar tarjetas. */
+@media print {
+  @page { margin: 12mm; }
+  html, body { background: #fff !important; }
+  body { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  main { padding-bottom: 0 !important; }
+  .sticky { position: static !important; }
+}

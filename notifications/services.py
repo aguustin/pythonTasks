@@ -61,6 +61,11 @@ def notify_mentions(comment, users, actor):
     return _create(users, actor=actor, verb=Verb.MENTIONED, task=comment.task, data=data)
 
 
+def notify_automation(task, users, actor, what):
+    """Aviso de una automatización del proyecto ("«T» pasó a «Hecho»")."""
+    return _create(users, actor=actor, verb=Verb.AUTOMATION, task=task, data={'what': what})
+
+
 def notify_completed(task, actor):
     return _create(watchers(task), actor=actor, verb=Verb.COMPLETED, task=task)
 

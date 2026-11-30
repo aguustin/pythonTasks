@@ -199,6 +199,11 @@ class Task(models.Model):
     # Subtarea (un solo nivel). No es una tarjeta del tablero: se ve dentro de su tarea madre.
     # Su `position` es el orden dentro de la madre, no dentro de la columna.
     parent = models.ForeignKey('self', on_delete=models.CASCADE, null=True, blank=True, related_name='subtasks')
+    # Valores de los campos personalizados del proyecto: {"<id del campo>": valor}.
+    custom = models.JSONField(default=dict, blank=True)
+    # Dependencias (cronograma): esta tarea no debería empezar hasta que terminen estas.
+    # Solo entre tarjetas del mismo proyecto y sin ciclos (boards.services.add_dependency).
+    blocked_by = models.ManyToManyField('self', symmetrical=False, related_name='blocks', blank=True)
 
     class Meta:
         verbose_name = 'tarea'
@@ -211,6 +216,76 @@ class Task(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class CustomField(models.Model):
+    """
+    Campo personalizado del proyecto (Etapa 3). Los valores viven en `Task.custom`
+    ({"<id del campo>": valor}). En las listas, el valor es el `id` de la opción, así renombrar
+    una opción no rompe nada.
+    """
+
+    MAX_PER_BOARD = 10
+    MAX_OPTIONS = 20
+
+    class Kind(models.TextChoices):
+        TEXT = 'text', 'Texto'
+        NUMBER = 'number', 'Número'
+        DATE = 'date', 'Fecha'
+        SELECT = 'select', 'Lista'
+        CHECKBOX = 'checkbox', 'Casilla'
+
+    board = models.ForeignKey(Board, on_delete=models.CASCADE, related_name='custom_fields')
+    name = models.CharField('nombre', max_length=40)
+    kind = models.CharField('tipo', max_length=10, choices=Kind.choices)
+    options = models.JSONField(default=list, blank=True)  # [{"id": "a1b2c3", "label": "Alta"}]
+    position = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['position', 'id']
+        constraints = [models.UniqueConstraint(fields=['board', 'name'], name='custom_field_unique_name_per_board')]
+
+    def __str__(self):
+        return self.name
+
+
+class AutomationRule(models.Model):
+    """Regla "cuando pasa X, hacer Y" del proyecto (boards.automations)."""
+
+    MAX_PER_BOARD = 20
+
+    class Trigger(models.TextChoices):
+        TASK_CREATED = 'task_created', 'Se crea una tarea'
+        TASK_MOVED = 'task_moved', 'Una tarea pasa a una columna'
+
+    class Action(models.TextChoices):
+        NOTIFY = 'notify', 'Avisar'
+        ASSIGN = 'assign', 'Asignar a'
+        SET_PRIORITY = 'set_priority', 'Cambiar la prioridad'
+        ADD_LABEL = 'add_label', 'Agregar una etiqueta'
+        SET_DUE = 'set_due', 'Poner vencimiento'
+
+    class Audience(models.TextChoices):
+        USER = 'user', 'Una persona'
+        ASSIGNEES = 'assignees', 'Los responsables'
+        LEADERS = 'leaders', 'Los líderes del proyecto'
+
+    board = models.ForeignKey(Board, on_delete=models.CASCADE, related_name='automations')
+    trigger = models.CharField(max_length=20, choices=Trigger.choices)
+    # Para "pasa a una columna". Si se borra la columna, se borra la regla.
+    column = models.ForeignKey(Column, on_delete=models.CASCADE, null=True, blank=True, related_name='+')
+    action = models.CharField(max_length=20, choices=Action.choices)
+    audience = models.CharField(max_length=10, choices=Audience.choices, blank=True, default='')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, null=True, blank=True, related_name='+')
+    label = models.ForeignKey(Label, on_delete=models.CASCADE, null=True, blank=True, related_name='+')
+    priority = models.CharField(max_length=10, choices=Priority.choices, blank=True, default='')
+    days = models.PositiveSmallIntegerField(null=True, blank=True)
+    enabled = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
 
 
 class ChecklistItem(models.Model):

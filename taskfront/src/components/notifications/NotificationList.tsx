@@ -1,6 +1,6 @@
 'use client'
 
-import { AtSign, CalendarClock, CircleCheck, MessageSquare, UserRoundPlus, type LucideIcon } from 'lucide-react'
+import { AtSign, CalendarClock, CircleCheck, MessageSquare, UserRoundPlus, Zap, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
@@ -18,6 +18,7 @@ const ICONS: Record<NotificationVerb, LucideIcon> = {
   mentioned: AtSign,
   completed: CircleCheck,
   due_tomorrow: CalendarClock,
+  automation: Zap,
 }
 
 /**

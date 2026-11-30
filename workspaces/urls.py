@@ -26,5 +26,6 @@ urlpatterns = router.urls + [
     path('organizations/<int:org_pk>/teams/<int:pk>/members/', TeamViewSet.as_view({'post': 'add_member'}), name='org-team-members'),
     path('organizations/<int:org_pk>/teams/<int:pk>/members/<int:user_id>/', TeamViewSet.as_view({'delete': 'remove_member'}),
          name='org-team-member-detail'),
+    path('organizations/<int:org_pk>/audit/', views.AuditListView.as_view(), name='org-audit'),
     path('invitations/<str:token>/', views.PublicInvitationView.as_view(), name='invitation-public'),
 ]

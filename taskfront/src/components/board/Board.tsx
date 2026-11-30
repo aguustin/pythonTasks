@@ -21,7 +21,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
-  createColumn, createLabel, createSubtask as createSubtaskAction, createTask, deleteColumn, deleteTask, loadTaskDetail, moveTask, reorderColumns, updateColumn, updateTask,
+  addDependency, createColumn, createLabel, createSubtask as createSubtaskAction, createTask, removeDependency, deleteColumn, deleteTask, loadTaskDetail, moveTask, reorderColumns, updateColumn, updateTask,
   type TaskDetailData,
 } from '@/app/(workspace)/proyectos/actions'
 import { useToast } from '@/components/ui/Toast'
@@ -34,7 +34,8 @@ import {
 } from '@/lib/tasks'
 
 import { MonthCalendar } from '@/components/calendar/MonthCalendar'
-import { dayLabel, parseMonth, parseWeek, periodParams } from '@/lib/calendar'
+import { addDaysIso, dayLabel, parseMonth, parseWeek, periodParams } from '@/lib/calendar'
+import type { CustomField } from '@/lib/fields'
 
 import { BoardToolbar } from './BoardToolbar'
 import { AddColumn, ColumnHeader, DeleteColumnDialog, MAX_COLUMNS } from './ColumnTools'
@@ -42,6 +43,7 @@ import { QuickAdd } from './QuickAdd'
 import { nextLabelColor } from './Labels'
 import { CardBody, TaskCard } from './TaskCard'
 import { TaskListView } from './TaskListView'
+import { TimelineView } from './TimelineView'
 import { TaskPanel, type TaskChanges } from './TaskPanel'
 
 type Groups = Record<number, number[]>
@@ -64,13 +66,15 @@ const attempt = <T,>(fn: () => Promise<ActionResult<T>>): Promise<ActionResult<T
  *   avance del proyecto, columnas y menú lateral).
  * - Los filtros solo ocultan tarjetas: el orden se calcula siempre sobre la columna completa.
  */
-export function Board({ projectId, columns, tasks, role, me, archived, today, people, detail, labels: serverLabels, view = 'board', projectColor = '' }: {
+export function Board({ projectId, columns, tasks, role, me, archived, today, people, detail, labels: serverLabels, view = 'board', projectColor = '', fields = NO_FIELDS }: {
   projectId: number
   columns: Column[]
   tasks: Task[]
   role: BoardRole
   me: Person
   archived: boolean
+  /** Campos personalizados del proyecto. */
+  fields?: CustomField[]
   today: string
   people: PersonWithRole[]
   /** Comentarios e historial de la tarea abierta en la URL (?tarea=), si existe en este proyecto. */
@@ -78,7 +82,7 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
   /** Etiquetas del proyecto. */
   labels: Label[]
   /** Tablero (por defecto), Lista o Calendario: mismas tareas, filtros y panel. */
-  view?: 'board' | 'list' | 'calendar'
+  view?: 'board' | 'list' | 'calendar' | 'timeline'
   projectColor?: string
 }) {
   const router = useRouter()
@@ -189,6 +193,24 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
     })
   }, [enqueue, toast])
 
+  // ── Dependencias (cronograma): optimistas; quitar una ofrece "Deshacer" ────────
+  const setDependency = useCallback(function setDep(taskId: number, blockerId: number, add: boolean, undoable = true) {
+    const before = byIdRef.current.get(taskId)
+    if (!before) return
+    const current = before.blocked_by ?? []
+    setPatched((all) => ({ ...all, [taskId]: { ...before, blocked_by: add ? [...current, blockerId] : current.filter((id) => id !== blockerId) } }))
+    void enqueue(async () => {
+      const res = await attempt(() => (add ? addDependency(taskId, blockerId) : removeDependency(taskId, blockerId)))
+      if (!res.ok) {
+        setPatched((all) => ({ ...all, [taskId]: before }))
+        toast({ tone: 'error', message: `No se pudo ${add ? 'agregar' : 'quitar'} la dependencia. ${res.error}` })
+        return
+      }
+      setPatched((all) => ({ ...all, [taskId]: res.data }))
+      if (!add && undoable) toast({ tone: 'success', message: 'Dependencia quitada.', undo: () => setDep(taskId, blockerId, true, false) })
+    })
+  }, [enqueue, toast])
+
   // ── Subtareas (no son tarjetas: no pasan por los grupos de columnas) ────────
   const isDoneColumn = useCallback((id: number) => columns.some((c) => c.id === id && c.is_done), [columns])
 
@@ -296,7 +318,7 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
   }
   const doneColumns = useMemo(() => new Set(columns.filter((c) => c.is_done).map((c) => c.id)), [columns])
   const visibleTask = (task: Task, columnId: number) =>
-    !filtering || matchesFilters(task, filters, { userId, today, done: doneColumns.has(columnId) })
+    !filtering || matchesFilters(task, filters, { userId, today, done: doneColumns.has(columnId), fields })
 
   // ── Panel de la tarea (?tarea=id) ───────────────────────────────────────────
   // Abrir y cerrar solo cambia la URL en el navegador (history, que Next sincroniza): no se
@@ -489,12 +511,17 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
   const openSubtasks = openTaskData && !openTaskData.parent
     ? [...byId.values()].filter((t) => t.parent === openTaskData.id).sort((a, b) => a.position - b.position || a.id - b.id)
     : NO_TASKS
+  // Tarjetas del tablero (sin subtareas) y las que esperan a otra sin terminar.
+  const boardCards = useMemo(() => [...byId.values()].filter((t) => !t.parent), [byId])
+  const blockedIds = useMemo(() => new Set(boardCards
+    .filter((t) => (t.blocked_by ?? []).some((b) => { const bt = byId.get(b); return bt && !isDoneColumn(columnOf.get(b) ?? bt.column) }))
+    .map((t) => t.id)), [boardCards, byId, columnOf, isDoneColumn])
   // El del servidor (más fresco después de cada refresco) tiene prioridad sobre el pedido aparte.
   const openDetail = detail && detail.taskId === openId ? detail : fetched && fetched.taskId === openId ? fetched : null
 
   return (
     <>
-      <BoardToolbar filters={filters} onChange={setFilters} people={people} labels={labels} visible={visibleCount} total={total} />
+      <BoardToolbar filters={filters} onChange={setFilters} people={people} labels={labels} fields={fields} visible={visibleCount} total={total} />
       {view === 'board' ? (
         <DndContext
           sensors={sensors}
@@ -540,7 +567,7 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
                       const task = byId.get(id)
                       if (!task) return null
                       return (
-                        <TaskCard key={id} task={task} done={column.is_done} today={today} canMove={movable(task)}
+                        <TaskCard key={id} task={task} done={column.is_done} today={today} canMove={movable(task)} blocked={blockedIds.has(id)}
                           columns={columns} currentColumn={column.id} onMoveTo={stableMoveTo}
                           href={taskHref(id)} selected={openId === id} onOpen={stableOpen} />
                       )
@@ -561,8 +588,17 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
             ) : null}
           </DragOverlay>
         </DndContext>
+      ) : view === 'timeline' ? (
+        <TimelineView rows={visibleRows} byId={byId} columns={columns} today={today} color={projectColor}
+          onOpen={stableOpen} selectedId={openId}
+          onMove={canAdd ? (t, delta) => {
+            const dates: { start_date?: string; due_date?: string } = {}
+            if (t.start_date) dates.start_date = addDaysIso(t.start_date, delta)
+            if (t.due_date) dates.due_date = addDaysIso(t.due_date, delta)
+            rescheduleTask(t.id, dates)
+          } : null} />
       ) : view === 'list' ? (
-        <TaskListView tasks={visibleRows} columns={columns} today={today} onOpen={stableOpen} selectedId={openId} />
+        <TaskListView tasks={visibleRows} columns={columns} today={today} onOpen={stableOpen} selectedId={openId} fields={fields} />
       ) : (
         <MonthCalendar month={month} week={week} today={today} onNavigate={setPeriod} onOpen={(t) => stableOpen(t.id)}
           tasks={calendarTasks.filter((t) => t.start_date || t.due_date)}
@@ -589,7 +625,10 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
           }}
           parentTask={openParent} subtasks={openSubtasks}
           canToggleSubtask={(t) => movable(t)} onToggleSubtask={toggleSubtask}
-          onCreateSubtask={(title) => createSubtask(openId, title)} onOpenTask={stableOpen} />
+          onCreateSubtask={(title) => createSubtask(openId, title)} onOpenTask={stableOpen} fields={fields}
+          boardTasks={boardCards} isTaskDone={(t) => isDoneColumn(t.column)}
+          onAddDependency={(blocker) => setDependency(openId, blocker, true)}
+          onRemoveDependency={(blocker) => setDependency(openId, blocker, false)} />
       )}
 
       <DeleteColumnDialog key={deleting?.id ?? 0} column={deleting} columns={columns}
@@ -632,3 +671,4 @@ function BoardColumn({ column, count, hidden, header, footer, children }: {
 }
 
 const NO_TASKS: Task[] = []
+const NO_FIELDS: CustomField[] = []

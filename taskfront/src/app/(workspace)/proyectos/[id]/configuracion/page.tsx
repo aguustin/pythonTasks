@@ -1,6 +1,8 @@
 import { ShieldCheck } from 'lucide-react'
 import type { Metadata } from 'next'
 
+import { AutomationsManager } from '@/components/projects/AutomationsManager'
+import { FieldsManager } from '@/components/projects/FieldsManager'
 import { LabelsManager } from '@/components/projects/LabelsManager'
 import { ProjectTeams } from '@/components/projects/ProjectTeams'
 import { AccessAndMembers, DangerZone, GeneralForm } from '@/components/projects/ProjectSettings'
@@ -9,7 +11,7 @@ import { Card, PageBody } from '@/components/ui/PageHeader'
 import { isLeader } from '@/lib/projects'
 import { requireUser } from '@/lib/server/dal'
 import { getMembers, getTeams, requireActiveOrganization } from '@/lib/server/organization'
-import { getLabels, getProject, getProjectMembers, getProjectTeams } from '@/lib/server/projects'
+import { getAutomations, getCustomFields, getLabels, getPeople, getProject, getProjectMembers, getProjectTeams } from '@/lib/server/projects'
 
 export const metadata: Metadata = { title: 'Configuración del proyecto' }
 
@@ -27,12 +29,15 @@ export default async function ProjectSettingsPage({ params }: PageProps<'/proyec
   }
   const [user, org] = await Promise.all([requireUser(), requireActiveOrganization()])
   const guest = org.my_role === 'guest' // un invitado puede liderar un proyecto, pero no ve integrantes ni equipos
-  const [members, orgMembers, labels, teams, teamAccess] = await Promise.all([
+  const [members, orgMembers, labels, teams, teamAccess, fields, automations, people] = await Promise.all([
     getProjectMembers(project.id),
     guest ? Promise.resolve([]) : getMembers(org.id),
     getLabels(project.id),
     guest ? Promise.resolve([]) : getTeams(org.id),
     getProjectTeams(project.id),
+    getCustomFields(project.id),
+    getAutomations(project.id),
+    getPeople(project.id),
   ])
 
   return (
@@ -49,6 +54,16 @@ export default async function ProjectSettingsPage({ params }: PageProps<'/proyec
       </Card>
       <Card label="Organización" title="Etiquetas" description="Para clasificar tareas: proveedor, cliente, sector… Se pueden filtrar en el tablero.">
         <LabelsManager projectId={project.id} labels={labels} disabled={Boolean(project.archived_at)} />
+      </Card>
+      <Card label="Organización" title="Campos personalizados"
+        description="Datos propios del proyecto (cliente, monto, zona…). Se completan en cada tarea, se ven en la Lista y los de lista o casilla se filtran en el tablero.">
+        <FieldsManager projectId={project.id} fields={fields} disabled={Boolean(project.archived_at)} />
+      </Card>
+      <Card label="Organización" title="Automatizaciones"
+        description="Reglas que trabajan solas: «cuando pasa esto, hacer aquello». Lo que hacen queda en la actividad, a nombre de quien la disparó.">
+        <AutomationsManager projectId={project.id} automations={automations} labels={labels} disabled={Boolean(project.archived_at)}
+          columns={[...(project.columns ?? [])].sort((a, b) => a.position - b.position)}
+          people={people.map(({ id, full_name, email }) => ({ id, full_name, email }))} />
       </Card>
       <Card label="Zona peligrosa" title="Archivar o eliminar" className="border-danger/40"
         description="Archivar se puede revertir; eliminar, no.">

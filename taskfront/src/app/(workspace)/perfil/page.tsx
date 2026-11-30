@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 
 import { logout, logoutEverywhere } from '@/app/(workspace)/actions'
+import { CalendarFeed } from '@/components/integrations/CalendarFeed'
 import { ThemeChoice } from '@/components/theme/ThemeChoice'
 import { Button } from '@/components/ui/Button'
 import { Card, PageBar, PageBody } from '@/components/ui/PageHeader'
@@ -21,6 +22,9 @@ export default async function ProfilePage() {
         </Card>
         <Card label="Apariencia" title="Tema" description="Se guarda en este dispositivo y solo para Projects.">
           <ThemeChoice />
+        </Card>
+        <Card label="Integraciones" title="Calendario" description="Tus tareas con vencimiento en Google Calendar, Outlook o Apple Calendar.">
+          <CalendarFeed />
         </Card>
         <Card label="Seguridad" title="Contraseña" description="Al cambiarla se cierran las sesiones en tus otros dispositivos.">
           <ChangePasswordForm />

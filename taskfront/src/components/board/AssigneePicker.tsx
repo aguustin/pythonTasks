@@ -119,14 +119,14 @@ export function AssigneePicker({ value, people, editable, onChange, addable }: {
                     <li key={p.id} className="flex items-center gap-2.5 rounded-[var(--radius-sm)] px-2 py-1.5 text-[13px]">
                       <Avatar name={p.full_name} size={22} />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-muted">{p.full_name}</span>
+                        <span className="block truncate text-muted" title={p.full_name}>{p.full_name}</span>
                         {p.org_role === 'guest' && <span className="block text-[11px] text-subtle">{ROLE_LABELS.guest}</span>}
                       </span>
                       <button type="button" onClick={() => void add(p)} disabled={adding !== null}
                         aria-label={`Agregar a ${p.full_name} al proyecto como editor y asignarle la tarea`}
                         className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[var(--radius-sm)] border border-border px-2 text-[12px] font-semibold text-accent-text hover:bg-accent-subtle disabled:opacity-60">
                         {adding === p.id ? <LoaderCircle aria-hidden size={13} className="animate-spin" /> : <UserRoundPlus aria-hidden size={13} />}
-                        Agregar al proyecto
+                        Agregar
                       </button>
                     </li>
                   ))}

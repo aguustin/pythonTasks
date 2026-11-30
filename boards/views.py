@@ -24,11 +24,14 @@ from boards.access import (
 from boards.filters import filter_tasks
 from notifications import services as notify
 from boards.models import (
-    Activity, Board, BoardMember, BoardRole, BoardTeam, ChecklistItem, Column, Comment, Label, Priority, ProjectFavorite, Task,
+    Activity, AutomationRule, Board, BoardMember, BoardRole, BoardTeam, ChecklistItem, Column, Comment, CustomField, Label, Priority, ProjectFavorite, Task,
 )
+from boards import automations
+from boards.custom_fields import drop_custom_values
 from boards.serializers import (
     AccessPreviewSerializer,
     ActivitySerializer,
+    AutomationRuleSerializer,
     BoardDetailSerializer,
     BoardMemberSerializer,
     BoardSerializer,
@@ -36,13 +39,15 @@ from boards.serializers import (
     ChecklistItemSerializer,
     ColumnSerializer,
     CommentSerializer,
+    CustomFieldSerializer,
     LabelSerializer,
     TaskMoveSerializer,
     TaskSerializer,
     TaskSummarySerializer,
 )
 from workspaces.access import require_can_create_projects, require_membership
-from workspaces.models import Team
+from workspaces import audit
+from workspaces.models import AuditEvent, Team
 
 # De más urgente a menos urgente (para ordenar "Mis tareas" e Inicio).
 PRIORITY_ORDER = [Priority.URGENT, Priority.HIGH, Priority.MEDIUM, Priority.LOW]
@@ -86,6 +91,7 @@ def tasks_queryset():
         Task.objects.select_related('column', 'board', 'created_by', 'parent')
         .prefetch_related('assignees')
         .prefetch_related('labels')
+        .prefetch_related('blocked_by')
         .annotate(
             comments_count=Count('comments', distinct=True),
             checklist_total=Count('checklist', distinct=True),
@@ -149,6 +155,7 @@ class BoardViewSet(viewsets.ModelViewSet):
         org = serializer.validated_data.pop('organization')
         require_can_create_projects(self.request.user, org.pk)  # D4
         board = services.create_board(self.request.user, org, **serializer.validated_data)
+        audit.record(self.request, org.pk, AuditEvent.Verb.PROJECT_CREATED, target=board.title, visibility=board.visibility)
         serializer.instance = self._fresh(board)
 
     def perform_update(self, serializer):
@@ -156,7 +163,12 @@ class BoardViewSet(viewsets.ModelViewSet):
         require_board_role(self.request.user, board, BoardRole.ADMIN)
         require_writable(board)
         old_visibility = board.visibility
+        old_org_role = board.organization_role
         board = serializer.save()
+        if (board.visibility, board.organization_role) != (old_visibility, old_org_role):
+            audit.record(self.request, board.organization_id, AuditEvent.Verb.PROJECT_ACCESS_CHANGED, target=board.title,
+                         visibility={'from': old_visibility, 'to': board.visibility},
+                         organization_role={'from': old_org_role, 'to': board.organization_role})
         services.log(board, self.request.user, Activity.Verb.BOARD_UPDATED,
                      fields=sorted(serializer.validated_data.keys()))
         if board.visibility != old_visibility:
@@ -165,13 +177,17 @@ class BoardViewSet(viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         require_board_role(self.request.user, instance, BoardRole.ADMIN)
+        org_id, title, tasks = instance.organization_id, instance.title, instance.tasks.count()
         instance.delete()
+        # Queda acá aunque la actividad del proyecto se borre con él.
+        audit.record(self.request, org_id, AuditEvent.Verb.PROJECT_DELETED, target=title, tasks=tasks)
 
     @action(detail=True, methods=['post'])
     def archive(self, request, pk=None):
         board = self.get_object()
         require_board_role(request.user, board, BoardRole.ADMIN)
         services.archive_board(board, request.user)
+        audit.record(request, board.organization_id, AuditEvent.Verb.PROJECT_ARCHIVED, target=board.title)
         return Response(BoardSerializer(self._fresh(board), context=self.get_serializer_context()).data)
 
     @action(detail=True, methods=['post'])
@@ -179,6 +195,7 @@ class BoardViewSet(viewsets.ModelViewSet):
         board = self.get_object()
         require_board_role(request.user, board, BoardRole.ADMIN)
         services.restore_board(board, request.user)
+        audit.record(request, board.organization_id, AuditEvent.Verb.PROJECT_RESTORED, target=board.title)
         return Response(BoardSerializer(self._fresh(board), context=self.get_serializer_context()).data)
 
     @action(detail=True, methods=['post', 'delete'])
@@ -206,6 +223,8 @@ class BoardViewSet(viewsets.ModelViewSet):
             source, request.user, title=title[:100], include_tasks=flag('include_tasks'),
             include_members=flag('include_members'), keep_dates=flag('keep_dates'),
         )
+        audit.record(request, board.organization_id, AuditEvent.Verb.PROJECT_CREATED, target=board.title,
+                     duplicated_from=source.title)
         return Response({'id': board.pk}, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['get'])
@@ -266,18 +285,24 @@ class BoardMemberViewSet(BoardScopedMixin, viewsets.ModelViewSet):
         member = serializer.save(board=self.board)
         services.log(self.board, self.request.user, Activity.Verb.MEMBER_ADDED,
                      user=member.user.full_name, role=member.role)
+        audit.record(self.request, self.board.organization_id, AuditEvent.Verb.PROJECT_MEMBER_ADDED,
+                     target=self.board.title, person=member.user.full_name, role=member.role)
 
     def perform_update(self, serializer):
         self.require(BoardRole.ADMIN)
         member = serializer.save()
         services.log(self.board, self.request.user, Activity.Verb.MEMBER_UPDATED,
                      user=member.user.full_name, role=member.role)
+        audit.record(self.request, self.board.organization_id, AuditEvent.Verb.PROJECT_MEMBER_UPDATED,
+                     target=self.board.title, person=member.user.full_name, role=member.role)
 
     def perform_destroy(self, instance):
         self.require(BoardRole.ADMIN)
         name = instance.user.full_name
         instance.delete()
         services.log(self.board, self.request.user, Activity.Verb.MEMBER_REMOVED, user=name)
+        audit.record(self.request, self.board.organization_id, AuditEvent.Verb.PROJECT_MEMBER_REMOVED,
+                     target=self.board.title, person=name)
         services.prune_assignees(self.board, self.request.user)  # D18
 
 
@@ -361,12 +386,16 @@ class BoardTeamViewSet(BoardScopedMixin, viewsets.ModelViewSet):
         access = serializer.save(board=self.board)
         services.log(self.board, self.request.user, Activity.Verb.MEMBER_ADDED,
                      user=f'el equipo {access.team.name}', role=access.role)
+        audit.record(self.request, self.board.organization_id, AuditEvent.Verb.PROJECT_MEMBER_ADDED,
+                     target=self.board.title, person=f'el equipo {access.team.name}', role=access.role)
 
     def perform_update(self, serializer):
         self.require(BoardRole.ADMIN)
         access = serializer.save()
         services.log(self.board, self.request.user, Activity.Verb.MEMBER_UPDATED,
                      user=f'el equipo {access.team.name}', role=access.role)
+        audit.record(self.request, self.board.organization_id, AuditEvent.Verb.PROJECT_MEMBER_UPDATED,
+                     target=self.board.title, person=f'el equipo {access.team.name}', role=access.role)
         services.prune_assignees(self.board, self.request.user)  # bajar de rol no quita acceso, pero por las dudas
 
     def perform_destroy(self, instance):
@@ -374,6 +403,8 @@ class BoardTeamViewSet(BoardScopedMixin, viewsets.ModelViewSet):
         name = instance.team.name
         instance.delete()
         services.log(self.board, self.request.user, Activity.Verb.MEMBER_REMOVED, user=f'el equipo {name}')
+        audit.record(self.request, self.board.organization_id, AuditEvent.Verb.PROJECT_MEMBER_REMOVED,
+                     target=self.board.title, person=f'el equipo {name}')
         services.prune_assignees(self.board, self.request.user)  # D18
 
 
@@ -399,6 +430,66 @@ class LabelViewSet(BoardScopedMixin, viewsets.ModelViewSet):
 
     def perform_destroy(self, instance):
         self.require(BoardRole.ADMIN)
+        instance.delete()
+
+
+class AutomationViewSet(BoardScopedMixin, viewsets.ModelViewSet):
+    """Automatizaciones del proyecto: ver (lector); crear, pausar y borrar (líder)."""
+
+    serializer_class = AutomationRuleSerializer
+    pagination_class = None
+    http_method_names = ['get', 'post', 'patch', 'delete']
+
+    def get_queryset(self):
+        return AutomationRule.objects.filter(board=self.board).select_related('column', 'user', 'label')
+
+    def perform_create(self, serializer):
+        self.require(BoardRole.ADMIN)
+        require_writable(self.board)
+        if AutomationRule.objects.filter(board=self.board).count() >= AutomationRule.MAX_PER_BOARD:
+            raise ValidationError(f'Un proyecto puede tener hasta {AutomationRule.MAX_PER_BOARD} automatizaciones.')
+        serializer.save(board=self.board, created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        self.require(BoardRole.ADMIN)
+        require_writable(self.board)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self.require(BoardRole.ADMIN)
+        require_writable(self.board)
+        instance.delete()
+
+
+class CustomFieldViewSet(BoardScopedMixin, viewsets.ModelViewSet):
+    """Campos personalizados del proyecto: ver (lector); crear, editar y borrar (líder)."""
+
+    serializer_class = CustomFieldSerializer
+    pagination_class = None
+    http_method_names = ['get', 'post', 'patch', 'delete']
+
+    def get_queryset(self):
+        return CustomField.objects.filter(board=self.board)
+
+    def perform_create(self, serializer):
+        self.require(BoardRole.ADMIN)
+        require_writable(self.board)
+        count = CustomField.objects.filter(board=self.board).count()
+        if count >= CustomField.MAX_PER_BOARD:
+            raise ValidationError(f'Un proyecto puede tener hasta {CustomField.MAX_PER_BOARD} campos.')
+        serializer.save(board=self.board, position=count)
+
+    def perform_update(self, serializer):
+        self.require(BoardRole.ADMIN)
+        require_writable(self.board)
+        field = serializer.save()
+        if field.kind == CustomField.Kind.SELECT and 'options' in serializer.validated_data:
+            drop_custom_values(self.board, field.pk, keep={o['id'] for o in field.options})
+
+    def perform_destroy(self, instance):
+        self.require(BoardRole.ADMIN)
+        require_writable(self.board)
+        drop_custom_values(self.board, instance.pk)
         instance.delete()
 
 
@@ -431,6 +522,7 @@ class BoardTaskListView(BoardScopedMixin, generics.ListCreateAPIView):
         task.assignees.set(assignees)
         services.log(self.board, self.request.user, Activity.Verb.TASK_CREATED, task=task, title=task.title)
         notify.notify_assigned(task, assignees, self.request.user)
+        automations.run(task, self.request.user, AutomationRule.Trigger.TASK_CREATED)
         serializer.instance = tasks_queryset().get(pk=task.pk)
 
 
@@ -499,6 +591,27 @@ class TaskViewSet(
         self._task = task
         data = self.get_serializer(tasks_queryset().get(pk=task.pk)).data
         return Response({**data, **extra})
+
+    @action(detail=True, methods=['post'])
+    def dependencies(self, request, pk=None):
+        """POST /tasks/<id>/dependencies/ {blocked_by: id} — esta tarea queda bloqueada por otra."""
+        task = self.get_object()
+        self._require(task, BoardRole.EDITOR)
+        require_writable(task.board)
+        blocker_id = request.data.get('blocked_by')
+        blocker = Task.objects.filter(pk=blocker_id if str(blocker_id).isdigit() else 0, board_id=task.board_id).first()
+        if blocker is None:
+            raise ValidationError({'blocked_by': 'Esa tarea no es de este proyecto.'})
+        services.add_dependency(task, blocker, request.user)
+        return self._moved(task)
+
+    @action(detail=True, methods=['delete'], url_path=r'dependencies/(?P<blocker_id>\d+)')
+    def remove_dependency(self, request, pk=None, blocker_id=None):
+        task = self.get_object()
+        self._require(task, BoardRole.EDITOR)
+        require_writable(task.board)
+        services.remove_dependency(task, int(blocker_id), request.user)
+        return self._moved(task)
 
     @action(detail=True, methods=['post'])
     def subtasks(self, request, pk=None):

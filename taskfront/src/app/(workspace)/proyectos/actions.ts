@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
 import type { Activity, Page } from '@/lib/activity'
+import type { CustomField, FieldKind } from '@/lib/fields'
 import { failure, type ActionResult } from '@/lib/forms'
 import type { BoardRole, Project, ProjectStatus } from '@/lib/projects'
 import type { ChecklistItem, Column, Comment, Label, LabelColor, Priority, Repeat, Task } from '@/lib/tasks'
@@ -221,6 +222,8 @@ export type TaskChanges = Partial<{
   assignee_ids: number[]
   repeat: Repeat
   label_ids: number[]
+  /** Campos personalizados: {id del campo: valor}; null borra el valor. */
+  custom: Record<string, string | number | boolean | null>
 }>
 
 const REPEATS: Repeat[] = ['none', 'daily', 'weekdays', 'weekly', 'monthly']
@@ -248,6 +251,14 @@ export async function updateTask(taskId: number, changes: TaskChanges): Promise<
     body.due_date = changes.due_date || null
   }
   if (changes.label_ids !== undefined) body.label_ids = [...new Set(changes.label_ids.filter(validId))]
+  if (changes.custom !== undefined) {
+    // La API valida cada valor según el tipo del campo; acá solo la forma.
+    const entries = Object.entries(changes.custom)
+    if (entries.some(([k, v]) => !/^\d+$/.test(k) || !(v === null || ['string', 'number', 'boolean'].includes(typeof v)))) {
+      return { ok: false, error: 'Valor inválido.' }
+    }
+    body.custom = Object.fromEntries(entries.map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 500) : v]))
+  }
   if (changes.repeat !== undefined) {
     if (!REPEATS.includes(changes.repeat)) return { ok: false, error: 'Repetición inválida.' }
     body.repeat = changes.repeat
@@ -576,4 +587,107 @@ export async function createSubtask(parentId: number, title: string): Promise<Ac
   if (!res.ok && res.status === 404) return { ok: false, error: GONE }
   if (!res.ok) return failure(res)
   return { ok: true, data: res.data }
+}
+
+// ── Campos personalizados (líder) ───────────────────────────────────────────
+
+const FIELD_KINDS: FieldKind[] = ['text', 'number', 'date', 'select', 'checkbox']
+
+export async function createField(boardId: number, input: { name: string; kind: FieldKind; options: { label: string }[] }): Promise<ActionResult<CustomField>> {
+  const name = input.name.trim()
+  if (!validId(boardId) || !FIELD_KINDS.includes(input.kind)) return { ok: false, error: 'Datos inválidos.' }
+  if (!name) return { ok: false, error: 'Poné un nombre para el campo.' }
+  const res = await apiAction<CustomField>(`/boards/${boardId}/fields/`, 'POST', {
+    name: name.slice(0, 40), kind: input.kind, options: input.options.slice(0, 20).map((o) => ({ label: String(o.label).slice(0, 40) })),
+  })
+  if (!res.ok) return failure(res)
+  refresh(boardId)
+  return { ok: true, data: res.data }
+}
+
+export async function updateField(boardId: number, fieldId: number, changes: { name?: string; options?: { id?: string; label: string }[] }): Promise<ActionResult<CustomField>> {
+  if (!validId(boardId) || !validId(fieldId)) return { ok: false, error: 'Campo inválido.' }
+  const body: Record<string, unknown> = {}
+  if (changes.name !== undefined) {
+    if (!changes.name.trim()) return { ok: false, error: 'El nombre es obligatorio.' }
+    body.name = changes.name.trim().slice(0, 40)
+  }
+  if (changes.options !== undefined) {
+    body.options = changes.options.slice(0, 20).map((o) => ({ ...(o.id ? { id: String(o.id) } : {}), label: String(o.label).slice(0, 40) }))
+  }
+  const res = await apiAction<CustomField>(`/boards/${boardId}/fields/${fieldId}/`, 'PATCH', body)
+  if (!res.ok) return failure(res)
+  refresh(boardId)
+  return { ok: true, data: res.data }
+}
+
+/** Borrar un campo: se pierde su valor en todas las tareas. */
+export async function deleteField(boardId: number, fieldId: number): Promise<ActionResult> {
+  if (!validId(boardId) || !validId(fieldId)) return { ok: false, error: 'Campo inválido.' }
+  const res = await apiAction(`/boards/${boardId}/fields/${fieldId}/`, 'DELETE')
+  if (!res.ok && res.status !== 404) return failure(res)
+  refresh(boardId)
+  return { ok: true, data: undefined }
+}
+
+// ── Dependencias (cronograma) ───────────────────────────────────────────────
+
+/** La tarea queda bloqueada por otra del mismo proyecto (la API rechaza ciclos). */
+export async function addDependency(taskId: number, blockerId: number): Promise<ActionResult<Task>> {
+  if (!validId(taskId) || !validId(blockerId)) return { ok: false, error: 'Tarea inválida.' }
+  const res = await apiAction<Task>(`/tasks/${taskId}/dependencies/`, 'POST', { blocked_by: blockerId })
+  if (!res.ok && res.status === 404) return { ok: false, error: GONE }
+  if (!res.ok) return failure(res)
+  return { ok: true, data: res.data }
+}
+
+export async function removeDependency(taskId: number, blockerId: number): Promise<ActionResult<Task>> {
+  if (!validId(taskId) || !validId(blockerId)) return { ok: false, error: 'Tarea inválida.' }
+  const res = await apiAction<Task>(`/tasks/${taskId}/dependencies/${blockerId}/`, 'DELETE')
+  if (!res.ok && res.status === 404) return { ok: false, error: GONE }
+  if (!res.ok) return failure(res)
+  return { ok: true, data: res.data }
+}
+
+// ── Automatizaciones (líder) ────────────────────────────────────────────────
+
+export type AutomationInput = {
+  trigger: 'task_created' | 'task_moved'
+  column: number | null
+  action: 'notify' | 'assign' | 'set_priority' | 'add_label' | 'set_due'
+  audience: 'user' | 'assignees' | 'leaders' | ''
+  user: number | null
+  label: number | null
+  priority: Priority | ''
+  days: number
+}
+export type Automation = Omit<AutomationInput, 'days'> & { id: number; days: number | null; enabled: boolean; summary: string }
+
+export async function createAutomation(boardId: number, input: AutomationInput): Promise<ActionResult<Automation>> {
+  if (!validId(boardId)) return { ok: false, error: 'Proyecto inválido.' }
+  // La API valida cada combinación y limpia lo que la acción no usa.
+  const res = await apiAction<Automation>(`/boards/${boardId}/automations/`, 'POST', {
+    trigger: input.trigger, column: input.trigger === 'task_moved' ? input.column : null, action: input.action,
+    audience: input.audience, user: input.user, label: input.label, priority: input.priority,
+    days: Number.isInteger(input.days) ? input.days : null,
+  })
+  if (!res.ok) return failure(res)
+  refresh(boardId)
+  return { ok: true, data: res.data }
+}
+
+export async function setAutomationEnabled(boardId: number, id: number, enabled: boolean): Promise<ActionResult> {
+  if (!validId(boardId) || !validId(id)) return { ok: false, error: 'Automatización inválida.' }
+  const res = await apiAction(`/boards/${boardId}/automations/${id}/`, 'PATCH', { enabled: Boolean(enabled) })
+  if (!res.ok) return failure(res)
+  refresh(boardId)
+  return { ok: true, data: undefined }
+}
+
+export async function deleteAutomation(boardId: number, id: number): Promise<ActionResult> {
+  if (!validId(boardId) || !validId(id)) return { ok: false, error: 'Automatización inválida.' }
+  const res = await apiAction(`/boards/${boardId}/automations/${id}/`, 'DELETE')
+  if (!res.ok && res.status !== 404) return failure(res)
+  refresh(boardId)
+  return { ok: true, data: undefined }
 }

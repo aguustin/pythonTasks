@@ -12,7 +12,8 @@ from rest_framework.response import Response
 
 from accounts.serializers import UserPublicSerializer
 from workspaces.access import require_manager, require_membership
-from workspaces.models import Membership, Team, TeamMember
+from workspaces import audit
+from workspaces.models import AuditEvent, Membership, Team, TeamMember
 
 
 class TeamSerializer(serializers.ModelSerializer):
@@ -83,11 +84,20 @@ class TeamViewSet(viewsets.ModelViewSet):
         return {**super().get_serializer_context(), 'org_id': self.kwargs['org_pk']}
 
     def perform_create(self, serializer):
-        serializer.save(organization_id=self.kwargs['org_pk'])
+        team = serializer.save(organization_id=self.kwargs['org_pk'])
+        audit.record(self.request, self.kwargs['org_pk'], AuditEvent.Verb.TEAM_CREATED, target=team.name)
+
+    def perform_update(self, serializer):
+        old = serializer.instance.name
+        team = serializer.save()
+        if team.name != old:
+            audit.record(self.request, self.kwargs['org_pk'], AuditEvent.Verb.TEAM_RENAMED, target=team.name, **{'from': old})
 
     @transaction.atomic
     def perform_destroy(self, instance):
+        name = instance.name
         instance.delete()
+        audit.record(self.request, self.kwargs['org_pk'], AuditEvent.Verb.TEAM_DELETED, target=name)
         _prune(self.kwargs['org_pk'], self.request.user)
 
     @action(detail=True, methods=['post'], url_path='members')
@@ -100,6 +110,7 @@ class TeamViewSet(viewsets.ModelViewSet):
         try:
             with transaction.atomic():
                 TeamMember.objects.create(team=team, user=member.user)
+            audit.record(request, org_pk, AuditEvent.Verb.TEAM_MEMBER_ADDED, target=team.name, person=audit._name(member.user))
         except IntegrityError:
             pass  # ya estaba
         return Response(self.get_serializer(self.get_queryset().get(pk=team.pk)).data, status=status.HTTP_201_CREATED)
@@ -107,8 +118,11 @@ class TeamViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def remove_member(self, request, org_pk=None, pk=None, user_id=None):
         team = self.get_object()
-        deleted, _ = TeamMember.objects.filter(team=team, user_id=user_id).delete()
-        if not deleted:
+        row = TeamMember.objects.filter(team=team, user_id=user_id).select_related('user').first()
+        if row is None:
             raise NotFound('Esa persona no está en el equipo.')
+        person = audit._name(row.user)
+        row.delete()
+        audit.record(request, org_pk, AuditEvent.Verb.TEAM_MEMBER_REMOVED, target=team.name, person=person)
         _prune(org_pk, request.user)
         return Response(status=status.HTTP_204_NO_CONTENT)

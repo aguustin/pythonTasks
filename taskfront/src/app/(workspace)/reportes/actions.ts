@@ -34,10 +34,12 @@ export async function exportCompletedCsv(weeks: number, board: number | null): P
   const org = await requireActiveOrganization()
   const res = await apiAction<Row[]>(`/organizations/${org.id}/reports/completed/?${reportQuery(weeks, board)}`, 'GET')
   if (!res.ok) return failure(res)
-  const header = ['Proyecto', 'Tarea', 'Responsables', 'Prioridad', 'Creada', 'Completada', 'Vencimiento']
+  const header = ['Proyecto', 'Tarea', 'Responsables', 'Prioridad', 'Creada', 'Completada', 'Vencimiento', 'Días de resolución', 'A tiempo']
+  const resolution = (t: Row) => (Math.max(0, Date.parse(t.completed_at) - Date.parse(t.created_at)) / 86_400_000).toFixed(1).replace('.', ',')
   const lines = res.data.map((t) => [
     t.project, t.title, t.assignees.join(', '), PRIORITY_LABELS[t.priority] ?? t.priority,
     day(t.created_at), day(t.completed_at), t.due_date ?? '',
+    resolution(t), t.due_date ? (day(t.completed_at) <= t.due_date ? 'Sí' : 'No') : '',
   ].map(cell).join(';'))
   return { ok: true, data: { csv: `﻿${[header.map(cell).join(';'), ...lines].join('\r\n')}\r\n`, count: res.data.length } }
 }

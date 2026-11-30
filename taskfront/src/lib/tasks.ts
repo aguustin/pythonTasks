@@ -1,4 +1,5 @@
 /** Tipos y reglas de tareas y columnas compartidos entre servidor y cliente. */
+import { matchesFieldFilter, type CustomField } from './fields.ts'
 import type { BoardRole } from './projects.ts'
 
 export type Priority = 'low' | 'medium' | 'high' | 'urgent'
@@ -28,6 +29,10 @@ export type Task = {
   parent?: number | null
   subtasks_total?: number
   subtasks_done?: number
+  /** Valores de los campos personalizados del proyecto ({id del campo: valor}). */
+  custom?: Record<string, string | number | boolean>
+  /** Tareas que la bloquean (cronograma). */
+  blocked_by?: number[]
   created_by?: Person | null
   created_at?: string
   updated_at?: string
@@ -158,9 +163,11 @@ export type BoardFilters = {
   /** id de etiqueta o '' (todas). */
   label: string
   mine: boolean
+  /** Campo personalizado: '<id>:<opción|si|vacio>' o ''. */
+  field: string
 }
 
-export const EMPTY_FILTERS: BoardFilters = { q: '', assignee: '', priority: '', due: '', label: '', mine: false }
+export const EMPTY_FILTERS: BoardFilters = { q: '', assignee: '', priority: '', due: '', label: '', field: '', mine: false }
 
 export const DUE_FILTER_LABELS: Record<DueFilter, string> = {
   overdue: 'Vencidas',
@@ -184,6 +191,7 @@ export function parseFilters(params: { get(name: string): string | null }): Boar
     priority: PRIORITIES.includes(priority as Priority) ? (priority as Priority) : '',
     due: DUES.includes(due as DueFilter) ? (due as DueFilter) : '',
     label: /^\d+$/.test(label) ? label : '',
+    field: /^\d+:[\w-]{1,20}$/.test(params.get('campo') ?? '') ? params.get('campo')! : '',
     mine: params.get('mias') === '1',
   }
 }
@@ -197,12 +205,13 @@ export function writeFilters(current: URLSearchParams, f: BoardFilters): URLSear
   set('prioridad', f.priority)
   set('vence', f.due)
   set('etiqueta', f.label)
+  set('campo', f.field)
   set('mias', f.mine ? '1' : '')
   return next
 }
 
 export const activeFilters = (f: BoardFilters) =>
-  [f.q.trim(), f.assignee, f.priority, f.due, f.label, f.mine ? '1' : ''].filter(Boolean).length
+  [f.q.trim(), f.assignee, f.priority, f.due, f.label, f.field, f.mine ? '1' : ''].filter(Boolean).length
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
@@ -210,7 +219,8 @@ const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCa
  * Misma semántica que los filtros de la API: "vencidas" no cuenta las terminadas y
  * "próximos 7 días" incluye hoy. El texto busca en título y descripción, sin acentos.
  */
-export function matchesFilters(task: Task, f: BoardFilters, ctx: { userId: number; today: string; done: boolean }) {
+export function matchesFilters(task: Task, f: BoardFilters, ctx: { userId: number; today: string; done: boolean; fields?: CustomField[] }) {
+  if (f.field && !matchesFieldFilter(task.custom, f.field, ctx.fields ?? [])) return false
   if (f.mine && !task.assignees.some((a) => a.id === ctx.userId)) return false
   if (f.assignee === 'none' && task.assignees.length > 0) return false
   if (f.assignee && f.assignee !== 'none' && !task.assignees.some((a) => String(a.id) === f.assignee)) return false

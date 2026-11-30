@@ -7,12 +7,12 @@ import { useState, useTransition } from 'react'
 import { addProjectTeam, changeProjectTeamRole, removeProjectTeam, type ProjectTeam } from '@/app/(workspace)/proyectos/actions'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { SelectBox } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/Toast'
 import { BOARD_ROLE_LABELS, type BoardRole } from '@/lib/projects'
 
 const NETWORK = 'No se pudo conectar. Revisá tu conexión e intentá de nuevo.'
 const ROLES: BoardRole[] = ['viewer', 'editor', 'admin']
-const select = 'h-8 rounded-[var(--radius-sm)] border border-input-border bg-field px-2 text-[13px] outline-none focus-visible:border-focus'
 
 /**
  * Equipos con acceso al proyecto (líder). El permiso efectivo de cada persona es el más alto entre
@@ -51,10 +51,10 @@ export function ProjectTeams({ projectId, access, teams, disabled }: {
             </div>
             <label>
               <span className="sr-only">Permiso de {a.team.name}</span>
-              <select value={a.role} disabled={disabled || pending} className={select}
+              <SelectBox value={a.role} disabled={disabled || pending} size="sm"
                 onChange={(e) => run(() => changeProjectTeamRole(projectId, a.id, e.target.value as BoardRole))}>
                 {ROLES.map((r) => <option key={r} value={r}>{BOARD_ROLE_LABELS[r]}</option>)}
-              </select>
+              </SelectBox>
             </label>
             <button type="button" disabled={disabled} onClick={() => setRemoving(a)} aria-label={`Quitar el acceso de ${a.team.name}`}
               className="grid size-8 place-items-center rounded-[var(--radius-sm)] text-muted hover:bg-danger-bg hover:text-danger disabled:opacity-50">
@@ -75,16 +75,16 @@ export function ProjectTeams({ projectId, access, teams, disabled }: {
         }}>
           <label className="min-w-40 flex-1">
             <span className="sr-only">Equipo</span>
-            <select value={teamId} onChange={(e) => setTeamId(e.target.value)} className={`${select} h-9 w-full`}>
+            <SelectBox value={teamId} onChange={(e) => setTeamId(e.target.value)} className="w-full">
               <option value="">Elegí un equipo…</option>
               {available.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.members.length})</option>)}
-            </select>
+            </SelectBox>
           </label>
           <label>
             <span className="sr-only">Permiso</span>
-            <select value={role} onChange={(e) => setRole(e.target.value as BoardRole)} className={`${select} h-9`}>
+            <SelectBox value={role} onChange={(e) => setRole(e.target.value as BoardRole)}>
               {ROLES.map((r) => <option key={r} value={r}>{BOARD_ROLE_LABELS[r]}</option>)}
-            </select>
+            </SelectBox>
           </label>
           <Button type="submit" variant="secondary" disabled={pending || !teamId}>Dar acceso</Button>
         </form>

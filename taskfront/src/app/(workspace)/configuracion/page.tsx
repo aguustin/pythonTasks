@@ -1,11 +1,18 @@
+import { ShieldCheck } from 'lucide-react'
 import type { Metadata } from 'next'
+import Link from 'next/link'
 
+import { RetentionSetting } from '@/components/audit/RetentionSetting'
+import { WebhooksManager } from '@/components/integrations/WebhooksManager'
 import { RoleBadge } from '@/components/ui/Badges'
 import { Card, PageBar, PageBody } from '@/components/ui/PageHeader'
 import { DeleteOrganization, PROJECT_CREATION_LABELS, ProjectCreationSetting, RenameOrganizationForm } from '@/components/workspace/OrganizationSettings'
+import { retentionLabel } from '@/lib/audit'
 import { formatDate, plural } from '@/lib/format'
 import { isManager } from '@/lib/permissions'
+import { getWebhooks } from '@/lib/server/integrations'
 import { requireActiveOrganization } from '@/lib/server/organization'
+import { getProjects } from '@/lib/server/projects'
 
 export const metadata: Metadata = { title: 'Configuración' }
 
@@ -13,6 +20,7 @@ export const metadata: Metadata = { title: 'Configuración' }
 export default async function SettingsPage() {
   const org = await requireActiveOrganization()
   const manager = isManager(org.my_role)
+  const [webhooks, projects] = manager ? await Promise.all([getWebhooks(org.id), getProjects(org.id)]) : [[], []]
 
   return (
     <>
@@ -49,6 +57,30 @@ export default async function SettingsPage() {
             </dl>
           )}
         </Card>
+
+        {manager && (
+          <Card label="Seguridad" title="Auditoría y retención"
+            description="La auditoría registra quién hizo qué con las personas, el acceso y los proyectos (también si después se borran).">
+            <Link href="/configuracion/auditoria" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent-text hover:underline">
+              <ShieldCheck aria-hidden size={15} /> Ver la auditoría
+            </Link>
+            <div className="mt-5 border-t border-border pt-4">
+              {org.my_role === 'owner' ? <RetentionSetting value={org.retention_days} /> : (
+                <dl className="grid gap-3 text-[13px] sm:grid-cols-[9rem_1fr]">
+                  <dt className="text-subtle">Retención</dt>
+                  <dd className="font-medium">{retentionLabel(org.retention_days)} <span className="font-normal text-subtle">· la cambia un propietario</span></dd>
+                </dl>
+              )}
+            </div>
+          </Card>
+        )}
+
+        {manager && (
+          <Card label="Integraciones" title="Webhooks"
+            description="Avisan a otros sistemas (Zapier, Make, Slack, un ERP propio…) cuando pasa algo en las tareas de la organización.">
+            <WebhooksManager webhooks={webhooks} projects={projects.map(({ id, title }) => ({ id, title }))} />
+          </Card>
+        )}
 
         {org.my_role === 'owner' && (
           <Card label="Zona peligrosa" title="Eliminar la organización" className="border-danger/40"

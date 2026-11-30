@@ -1,14 +1,14 @@
 'use client'
 
-import { Download } from 'lucide-react'
+import { Download, Printer } from 'lucide-react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useTransition } from 'react'
 
 import { exportCompletedCsv } from '@/app/(workspace)/reportes/actions'
 import { Button } from '@/components/ui/Button'
+import { SelectBox } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/Toast'
 
-const select = 'h-9 rounded-[var(--radius-field)] border border-input-border bg-field px-2.5 text-[13px] outline-none focus-visible:border-focus'
 const PERIODS: Record<number, string> = { 4: 'Últimas 4 semanas', 8: 'Últimas 8 semanas', 12: 'Últimas 12 semanas', 26: 'Últimos 6 meses' }
 
 /** Filtros del reporte en la URL (?semanas=&proyecto=) y exportación a CSV. */
@@ -42,22 +42,26 @@ export function ReportControls({ weeks, board, boards }: {
   })
 
   return (
-    <div className="flex flex-wrap items-center gap-2" aria-busy={loading}>
+    <div className="flex flex-wrap items-center gap-2 print:hidden" aria-busy={loading}>
       <label>
         <span className="sr-only">Período</span>
-        <select value={weeks} onChange={(e) => go('semanas', e.target.value === '8' ? '' : e.target.value)} className={select}>
+        <SelectBox value={weeks} onChange={(e) => go('semanas', e.target.value === '8' ? '' : e.target.value)}>
           {Object.entries(PERIODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
+        </SelectBox>
       </label>
       <label>
         <span className="sr-only">Proyecto</span>
-        <select value={board ?? ''} onChange={(e) => go('proyecto', e.target.value)} className={`${select} max-w-60`}>
+        <SelectBox value={board ?? ''} onChange={(e) => go('proyecto', e.target.value)} className="max-w-60">
           <option value="">Todos los proyectos</option>
           {boards.map((b) => <option key={b.id} value={b.id}>{b.title}{b.archived ? ' (archivado)' : ''}</option>)}
-        </select>
+        </SelectBox>
       </label>
       <Button type="button" variant="secondary" onClick={download} disabled={exporting}>
-        <Download aria-hidden size={15} /> {exporting ? 'Preparando…' : 'Exportar CSV'}
+        <Download aria-hidden size={15} /> {exporting ? 'Preparando…' : 'CSV'}
+      </Button>
+      {/* PDF: la impresión del navegador ("Guardar como PDF") con una hoja de estilo para papel. */}
+      <Button type="button" variant="secondary" onClick={() => window.print()} title="Imprimir o guardar como PDF">
+        <Printer aria-hidden size={15} /> PDF
       </Button>
     </div>
   )

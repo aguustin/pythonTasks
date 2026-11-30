@@ -18,6 +18,9 @@ class Organization(models.Model):
     project_creation = models.CharField(
         'quién crea proyectos', max_length=10, choices=ProjectCreation.choices, default=ProjectCreation.MEMBERS,
     )
+    # Retención: días que se guardan la actividad, la auditoría y los avisos (None = sin límite).
+    RETENTION_OPTIONS = (90, 180, 365, 730)
+    retention_days = models.PositiveIntegerField('retención (días)', null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+'
     )
@@ -162,3 +165,45 @@ class Invitation(models.Model):
     @property
     def url(self):
         return f'{settings.FRONTEND_URL}/invitacion/{self.token}'
+
+
+class AuditEvent(models.Model):
+    """Evento de auditoría de la organización (workspaces.audit)."""
+
+    class Verb(models.TextChoices):
+        ORG_CREATED = 'org_created', 'Creó la organización'
+        ORG_UPDATED = 'org_updated', 'Cambió la configuración'
+        MEMBER_JOINED = 'member_joined', 'Se sumó a la organización'
+        MEMBER_ROLE_CHANGED = 'member_role_changed', 'Cambió el rol de un integrante'
+        MEMBER_REMOVED = 'member_removed', 'Quitó a un integrante'
+        MEMBER_LEFT = 'member_left', 'Salió de la organización'
+        INVITATION_CREATED = 'invitation_created', 'Creó una invitación'
+        INVITATION_REVOKED = 'invitation_revoked', 'Revocó una invitación'
+        TEAM_CREATED = 'team_created', 'Creó un equipo'
+        TEAM_RENAMED = 'team_renamed', 'Renombró un equipo'
+        TEAM_DELETED = 'team_deleted', 'Eliminó un equipo'
+        TEAM_MEMBER_ADDED = 'team_member_added', 'Sumó a alguien a un equipo'
+        TEAM_MEMBER_REMOVED = 'team_member_removed', 'Sacó a alguien de un equipo'
+        PROJECT_CREATED = 'project_created', 'Creó un proyecto'
+        PROJECT_DELETED = 'project_deleted', 'Eliminó un proyecto'
+        PROJECT_ARCHIVED = 'project_archived', 'Archivó un proyecto'
+        PROJECT_RESTORED = 'project_restored', 'Restauró un proyecto'
+        PROJECT_ACCESS_CHANGED = 'project_access_changed', 'Cambió el acceso de un proyecto'
+        PROJECT_MEMBER_ADDED = 'project_member_added', 'Sumó a alguien a un proyecto'
+        PROJECT_MEMBER_UPDATED = 'project_member_updated', 'Cambió un permiso en un proyecto'
+        PROJECT_MEMBER_REMOVED = 'project_member_removed', 'Quitó a alguien de un proyecto'
+        ORG_WEBHOOK_CREATED = 'org_webhook_created', 'Creó un webhook'
+        ORG_WEBHOOK_DELETED = 'org_webhook_deleted', 'Eliminó un webhook'
+
+    organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name='audit_events')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    actor_name = models.CharField(max_length=150, blank=True, default='')  # copia: sobrevive si se borra la cuenta
+    verb = models.CharField(max_length=40, choices=Verb.choices)
+    target = models.CharField(max_length=200, blank=True, default='')
+    data = models.JSONField(default=dict, blank=True)
+    ip = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        indexes = [models.Index(fields=['organization', '-created_at'])]

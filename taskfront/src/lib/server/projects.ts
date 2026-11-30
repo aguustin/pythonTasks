@@ -1,5 +1,7 @@
 import 'server-only'
 
+import type { CustomField } from '../fields.ts'
+
 import { notFound } from 'next/navigation'
 import { cache } from 'react'
 
@@ -87,5 +89,19 @@ export async function getLabels(id: number): Promise<Label[]> {
 export async function getProjectTeams(id: number) {
   const res = await apiRead<{ id: number; role: 'admin' | 'editor' | 'viewer'; team: { id: number; name: string; members: { id: number; full_name: string; email: string }[] } }[]>(`/boards/${id}/teams/`)
   if (!res.ok) throw new Error('No se pudieron cargar los equipos del proyecto.')
+  return res.data
+}
+
+/** Campos personalizados del proyecto. */
+export async function getCustomFields(id: number): Promise<CustomField[]> {
+  const res = await apiRead<CustomField[]>(`/boards/${id}/fields/`)
+  if (!res.ok) throw new Error('No se pudieron cargar los campos del proyecto.')
+  return res.data
+}
+
+/** Automatizaciones del proyecto. */
+export async function getAutomations(id: number) {
+  const res = await apiRead<import('@/app/(workspace)/proyectos/actions').Automation[]>(`/boards/${id}/automations/`)
+  if (!res.ok) throw new Error('No se pudieron cargar las automatizaciones.')
   return res.data
 }

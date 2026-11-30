@@ -15,7 +15,7 @@ import { refreshSession } from './lib/server/django.ts'
 /** Pantallas de acceso: con sesión iniciada no tienen sentido. */
 const AUTH_ONLY = ['/iniciar-sesion', '/crear-cuenta', '/recuperar-contrasena', '/restablecer-contrasena']
 /** Accesibles con o sin sesión. */
-const OPEN = ['/invitacion', '/sesion-terminada']
+const OPEN = ['/invitacion', '/sesion-terminada', '/ical'] // /ical: calendario suscribible (enlace secreto)
 
 const startsWithAny = (path: string, prefixes: string[]) =>
   prefixes.some((p) => path === p || path.startsWith(`${p}/`))

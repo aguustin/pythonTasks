@@ -1,5 +1,6 @@
 import { BarChart3 } from 'lucide-react'
 import type { Metadata } from 'next'
+import Link from 'next/link'
 
 import { ReportControls } from '@/components/reports/ReportControls'
 import { WeeklyChart } from '@/components/reports/WeeklyChart'
@@ -7,10 +8,14 @@ import { Avatar } from '@/components/ui/Badges'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Card, PageBar, PageBody } from '@/components/ui/PageHeader'
 import { formatDate } from '@/lib/format'
+import { colorVars } from '@/lib/palette'
 import { requireActiveOrganization } from '@/lib/server/organization'
 import { getReport, WEEK_OPTIONS } from '@/lib/server/reports'
 
 export const metadata: Metadata = { title: 'Reportes' }
+
+const days = (n: number | null) => (n === null ? '—' : `${n.toLocaleString('es-AR', { maximumFractionDigits: 1 })} d`)
+const pct = (n: number | null) => (n === null ? '—' : `${n} %`)
 
 /**
  * Reportes básicos (Etapa 2): completadas por semana y por persona, sobre los proyectos que
@@ -30,10 +35,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const { totals } = report
 
   const stats = [
-    { label: 'Completadas', value: totals.completed, note: 'en el período' },
-    { label: 'Creadas', value: totals.created, note: 'en el período' },
-    { label: 'Abiertas', value: totals.open, note: 'hoy' },
-    { label: 'Vencidas', value: totals.overdue, note: 'hoy', danger: totals.overdue > 0 },
+    { label: 'Completadas', value: String(totals.completed), note: 'en el período' },
+    { label: 'Creadas', value: String(totals.created), note: 'en el período' },
+    { label: 'Abiertas', value: String(totals.open), note: 'hoy' },
+    { label: 'Vencidas', value: String(totals.overdue), note: 'hoy', danger: totals.overdue > 0 },
+    { label: 'Resolución', value: days(totals.median_days), note: totals.p85_days === null ? 'mediana' : `mediana · 85 % en ${days(totals.p85_days)}` },
+    { label: 'A tiempo', value: pct(totals.on_time_rate), note: totals.with_due ? `de ${totals.with_due} con vencimiento` : 'sin vencimientos' },
   ]
   const people = [
     ...report.people,
@@ -52,7 +59,11 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
           </EmptyState>
         ) : (
           <>
-            <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <p className="hidden text-[12px] text-muted print:block">
+              Reporte de {org.name}{board ? ` · ${report.boards.find((b) => b.id === board)?.title ?? ''}` : ' · todos los proyectos'} ·
+              del {formatDate(`${report.from}T12:00:00Z`)} al {formatDate(`${report.to}T12:00:00Z`)} · generado el {formatDate(new Date().toISOString())}
+            </p>
+            <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6 print:grid-cols-6">
               {stats.map((s) => (
                 <div key={s.label} className="rounded-[var(--radius-md)] border border-border bg-surface px-4 py-3">
                   <dt className="text-[12px] text-muted">{s.label} <span className="text-subtle">· {s.note}</span></dt>
@@ -61,23 +72,63 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
               ))}
             </dl>
 
-            <Card title="Completadas por semana" description="Semanas de lunes a domingo. Si una tarea se reabre, deja de contar.">
+            <Card title="Completadas por semana" className="break-inside-avoid" description="Semanas de lunes a domingo. Si una tarea se reabre, deja de contar.">
               <WeeklyChart weeks={report.weeks} />
             </Card>
 
-            <Card title="Por persona" flush
+            {!board && report.projects.length > 0 && (
+              <Card title="Por proyecto" flush className="break-inside-avoid"
+                description="Vencidas primero. Resolución: días desde que se creó una tarea hasta que se terminó (mediana). A tiempo: terminadas en o antes de su vencimiento.">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-[13px]">
+                    <thead>
+                      <tr className="border-b border-border text-left text-[12px] text-subtle">
+                        <th scope="col" className="px-5 py-2 font-medium">Proyecto</th>
+                        <th scope="col" className="px-3 py-2 text-right font-medium">Completadas</th>
+                        <th scope="col" className="px-3 py-2 text-right font-medium">Abiertas</th>
+                        <th scope="col" className="px-3 py-2 text-right font-medium">Vencidas</th>
+                        <th scope="col" className="px-3 py-2 text-right font-medium">Resolución</th>
+                        <th scope="col" className="px-5 py-2 text-right font-medium">A tiempo</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {report.projects.map((p) => (
+                        <tr key={p.id}>
+                          <th scope="row" className="px-5 py-2 text-left font-medium">
+                            <span className="flex items-center gap-2">
+                              <span aria-hidden style={colorVars(p.color)} className="size-2.5 shrink-0 rounded-[3px] bg-[var(--pc)] dark:bg-[var(--pc-dark)]" />
+                              <Link href={`/reportes?proyecto=${p.id}${weeks !== 8 ? `&semanas=${weeks}` : ''}`} className="truncate hover:underline">{p.title}</Link>
+                              {p.archived && <span className="text-[11px] font-normal text-subtle">(archivado)</span>}
+                            </span>
+                          </th>
+                          <td className="px-3 py-2 text-right font-mono">{p.completed}</td>
+                          <td className="px-3 py-2 text-right font-mono">{p.open}</td>
+                          <td className={`px-3 py-2 text-right font-mono ${p.overdue ? 'text-danger' : 'text-subtle'}`}>{p.overdue}</td>
+                          <td className="px-3 py-2 text-right font-mono">{days(p.median_days)}</td>
+                          <td className="px-5 py-2 text-right font-mono">{pct(p.on_time_rate)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+
+            <Card title="Por persona" flush className="break-inside-avoid"
               description="Completadas en el período por cada responsable, y lo que tiene abierto hoy. Una tarea con varios responsables cuenta para cada uno.">
               {people.length === 0 ? (
                 <p className="px-5 py-6 text-[13px] text-muted">No hay tareas en este período.</p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[480px] text-[13px]">
+                  <table className="w-full min-w-[620px] text-[13px]">
                     <thead>
                       <tr className="border-b border-border text-left text-[12px] text-subtle">
                         <th scope="col" className="px-5 py-2 font-medium">Persona</th>
                         <th scope="col" className="w-2/5 px-3 py-2 font-medium">Completadas</th>
                         <th scope="col" className="px-3 py-2 text-right font-medium">Abiertas</th>
-                        <th scope="col" className="px-5 py-2 text-right font-medium">Vencidas</th>
+                        <th scope="col" className="px-3 py-2 text-right font-medium">Vencidas</th>
+                        <th scope="col" className="px-3 py-2 text-right font-medium">Resolución</th>
+                        <th scope="col" className="px-5 py-2 text-right font-medium">A tiempo</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border">
@@ -98,7 +149,9 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                             </span>
                           </td>
                           <td className="px-3 py-2 text-right font-mono">{p.open}</td>
-                          <td className={`px-5 py-2 text-right font-mono ${p.overdue ? 'text-danger' : 'text-subtle'}`}>{p.overdue}</td>
+                          <td className={`px-3 py-2 text-right font-mono ${p.overdue ? 'text-danger' : 'text-subtle'}`}>{p.overdue}</td>
+                          <td className="px-3 py-2 text-right font-mono">{'median_days' in p ? days(p.median_days) : '—'}</td>
+                          <td className="px-5 py-2 text-right font-mono">{'on_time_rate' in p ? pct(p.on_time_rate) : '—'}</td>
                         </tr>
                       ))}
                     </tbody>

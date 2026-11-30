@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     'workspaces',
     'boards',
     'notifications',
+    'integrations',
 ]
 if CLOUDINARY_ENABLED:
     INSTALLED_APPS += ['cloudinary_storage', 'cloudinary']
@@ -209,6 +210,7 @@ REST_FRAMEWORK = {
         'invitation': os.environ.get('THROTTLE_INVITATION', '30/min'),
         'password_reset': os.environ.get('THROTTLE_PASSWORD_RESET', '10/hour'),
         'password_reset_email': os.environ.get('THROTTLE_PASSWORD_RESET_EMAIL', '3/hour'),
+        'calendar': os.environ.get('THROTTLE_CALENDAR', '60/hour'),
     },
 }
 if DEBUG:

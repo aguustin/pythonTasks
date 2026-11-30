@@ -10,6 +10,7 @@ import { Avatar } from '@/components/ui/Badges'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { SelectBox } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/Toast'
 import { BOARD_ROLE_LABELS } from '@/lib/projects'
 
@@ -100,11 +101,11 @@ export function TeamsList({ teams, people, canManage }: { teams: TeamItem[]; peo
                   {canManage && candidates.length > 0 && (
                     <label className="flex items-center gap-2 text-[13px]">
                       <span className="sr-only">Agregar a {team.name}</span>
-                      <select value="" disabled={pending} className={`${input} h-8 flex-1`}
+                      <SelectBox value="" disabled={pending} size="sm" className="flex-1"
                         onChange={(e) => { const id = Number(e.target.value); const p = people.find((x) => x.id === id); if (p) run(() => addTeamMember(team.id, id), `${p.full_name} se sumó a ${team.name}.`) }}>
                         <option value="">+ Agregar persona…</option>
                         {candidates.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
-                      </select>
+                      </SelectBox>
                     </label>
                   )}
                   <div>

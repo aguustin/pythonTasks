@@ -114,7 +114,7 @@ export function AppShell({ user, organizations, activeOrgId, projects, moreProje
           Saltar al contenido
         </a>
 
-        <aside className="fixed inset-y-0 left-0 z-20 hidden w-[236px] border-r border-sidebar-border lg:block">
+        <aside className="fixed inset-y-0 left-0 z-20 hidden w-[236px] border-r border-sidebar-border lg:block print:!hidden">
           <Sidebar {...sidebarProps} />
         </aside>
 
@@ -131,9 +131,9 @@ export function AppShell({ user, organizations, activeOrgId, projects, moreProje
           </div>
         )}
 
-        <div className="lg:pl-[236px]">
+        <div className="lg:pl-[236px] print:!pl-0">
           {/* Solo en pantallas chicas: abre el menú. En escritorio cada página trae su barra. */}
-          <div className="flex h-12 items-center gap-3 border-b border-border bg-sidebar px-3 lg:hidden">
+          <div className="flex h-12 items-center gap-3 border-b border-border bg-sidebar px-3 lg:hidden print:!hidden">
             <button type="button" onClick={() => setDrawer(true)} aria-label="Abrir menú"
               className="grid size-9 place-items-center rounded-[var(--radius-sm)] text-sidebar-item hover:bg-sidebar-item-hover-bg">
               <Menu aria-hidden size={20} />
@@ -175,7 +175,7 @@ function BottomBar({ pathname, unread, onNewTask, onMenu }: { pathname: string; 
   }
   return (
     <nav aria-label="Navegación rápida"
-      className="fixed inset-x-0 bottom-0 z-30 flex h-[var(--bottom-bar)] items-stretch border-t border-border bg-surface px-1 pb-[env(safe-area-inset-bottom)] lg:hidden">
+      className="fixed inset-x-0 bottom-0 z-30 flex h-[var(--bottom-bar)] items-stretch border-t border-border bg-surface px-1 pb-[env(safe-area-inset-bottom)] lg:hidden print:!hidden">
       {BOTTOM.map((b) => link(b.href, b.label, b.icon))}
       <div className={item}>
         <button type="button" onClick={onNewTask} aria-label="Nueva tarea" aria-keyshortcuts="N"

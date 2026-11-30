@@ -1,7 +1,7 @@
 from rest_framework import serializers
 
 from accounts.serializers import UserPublicSerializer
-from workspaces.models import Invitation, Membership, Organization, OrgRole
+from workspaces.models import AuditEvent, Invitation, Membership, Organization, OrgRole
 
 
 class OrganizationSerializer(serializers.ModelSerializer):
@@ -10,7 +10,7 @@ class OrganizationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Organization
-        fields = ['id', 'name', 'created_at', 'my_role', 'members_count', 'project_creation']
+        fields = ['id', 'name', 'created_at', 'my_role', 'members_count', 'project_creation', 'retention_days']
         read_only_fields = ['id', 'created_at']
 
     def validate_name(self, value):
@@ -18,6 +18,21 @@ class OrganizationSerializer(serializers.ModelSerializer):
         if not value:
             raise serializers.ValidationError('El nombre es obligatorio.')
         return value
+
+    def validate_retention_days(self, value):
+        if value is not None and value not in Organization.RETENTION_OPTIONS:
+            raise serializers.ValidationError('Elegí 90, 180, 365 o 730 días, o sin límite.')
+        return value
+
+
+class AuditEventSerializer(serializers.ModelSerializer):
+    actor = UserPublicSerializer(read_only=True)
+    verb_display = serializers.CharField(source='get_verb_display', read_only=True)
+
+    class Meta:
+        model = AuditEvent
+        fields = ['id', 'verb', 'verb_display', 'actor', 'actor_name', 'target', 'data', 'ip', 'created_at']
+        read_only_fields = fields
 
 
 class MembershipSerializer(serializers.ModelSerializer):

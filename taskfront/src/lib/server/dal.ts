@@ -78,6 +78,8 @@ export type Organization = {
   created_at: string
   /** D4: quién crea proyectos ('members' = cualquiera salvo invitados). */
   project_creation: 'members' | 'managers'
+  /** Días que se guardan actividad, auditoría y avisos (null = sin límite). */
+  retention_days: number | null
 }
 
 export const getOrganizations = cache(async (): Promise<Organization[]> => {

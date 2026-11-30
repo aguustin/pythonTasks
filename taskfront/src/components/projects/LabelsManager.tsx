@@ -8,6 +8,7 @@ import { createLabel, deleteLabel, updateLabel } from '@/app/(workspace)/proyect
 import { LabelChip, nextLabelColor } from '@/components/board/Labels'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { SelectBox } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/Toast'
 import { LABEL_COLOR_KEYS, LABEL_COLORS, type Label, type LabelColor } from '@/lib/tasks'
 
@@ -55,10 +56,10 @@ export function LabelsManager({ projectId, labels, disabled }: { projectId: numb
             <label className="flex items-center gap-1.5">
               <span className="sr-only">Color de {l.name}</span>
               <span aria-hidden className={`size-3 rounded-full ${LABEL_COLORS[l.color].dot}`} />
-              <select value={l.color} disabled={disabled} onChange={(e) => void save(l, { color: e.target.value as LabelColor })}
-                className="h-8 rounded-[var(--radius-sm)] border border-input-border bg-field px-2 text-[13px] outline-none focus-visible:border-focus">
+              <SelectBox value={l.color} disabled={disabled} onChange={(e) => void save(l, { color: e.target.value as LabelColor })}
+                size="sm">
                 {LABEL_COLOR_KEYS.map((c) => <option key={c} value={c}>{LABEL_COLORS[c].name}</option>)}
-              </select>
+              </SelectBox>
             </label>
             <button type="button" disabled={disabled} onClick={() => setRemoving(l)} aria-label={`Eliminar la etiqueta ${l.name}`}
               className="grid size-8 place-items-center rounded-[var(--radius-sm)] text-muted hover:bg-danger-bg hover:text-danger disabled:opacity-50">

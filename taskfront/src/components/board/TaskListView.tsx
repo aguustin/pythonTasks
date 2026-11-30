@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ListChecks } from 'lucide-react'
 import { useState } from 'react'
 
 import { Avatar } from '@/components/ui/Badges'
+import { fieldText, type CustomField } from '@/lib/fields'
 import { dueLabel, PRIORITY_LABELS, type Column, type Priority, type Task } from '@/lib/tasks'
 
 import { LabelChip } from './Labels'
@@ -16,8 +17,10 @@ const RANK: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, low: 3 }
  * Vista Lista del proyecto: las mismas tareas y filtros que el tablero, en una tabla ordenable.
  * Clic en una fila (o Enter sobre su título) abre el panel de la tarea.
  */
-export function TaskListView({ tasks, columns, today, onOpen, selectedId }: {
+export function TaskListView({ tasks, columns, today, onOpen, selectedId, fields = [] }: {
   tasks: { task: Task; column: Column }[]
+  /** Campos personalizados: una columna por campo, después de las fijas. */
+  fields?: CustomField[]
   columns: Column[]
   today: string
   onOpen: (taskId: number) => void
@@ -69,6 +72,7 @@ export function TaskListView({ tasks, columns, today, onOpen, selectedId }: {
             {header('priority', 'Prioridad')}
             {header('start', 'Inicio')}
             {header('due', 'Vence')}
+            {fields.map((f) => <th key={f.id} scope="col" className="eyebrow max-w-40 truncate px-3 py-2 text-left font-normal">{f.name}</th>)}
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
@@ -104,6 +108,10 @@ export function TaskListView({ tasks, columns, today, onOpen, selectedId }: {
               <td className="px-3 py-2">{task.priority === 'medium' ? <span className="text-muted">{PRIORITY_LABELS.medium}</span> : <PriorityTag priority={task.priority} />}</td>
               <td className="px-3 py-2 font-mono text-[12px] text-muted">{task.start_date ? dueLabel(task.start_date, today) : '—'}</td>
               <td className="px-3 py-2">{task.due_date ? <DueTag due={task.due_date} done={column.is_done} today={today} /> : <span className="text-subtle">—</span>}</td>
+              {fields.map((f) => {
+                const text = fieldText(f, task.custom?.[String(f.id)])
+                return <td key={f.id} className={`max-w-48 truncate px-3 py-2 ${f.kind === 'number' ? 'text-right font-mono text-[12px]' : ''} ${text ? '' : 'text-subtle'}`}>{text || '—'}</td>
+              })}
             </tr>
           ))}
         </tbody>

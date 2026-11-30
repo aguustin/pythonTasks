@@ -77,6 +77,25 @@ comentarios), pero no son tarjetas del tablero: se ven dentro de su madre. Su `p
 y moverlas solo cambia su estado. Cuentan en Mis tareas, Inicio, búsqueda y reportes; el avance del proyecto cuenta
 solo las tarjetas. Borrar la madre borra sus subtareas; duplicar un proyecto con tareas copia las subtareas abiertas.
 
+**Campos personalizados y cronograma:** cada proyecto define hasta 10 campos (texto, número, fecha, lista, casilla);
+los valores viven en `Task.custom` y la API los valida según el tipo. Las dependencias («bloqueada por») son entre
+tarjetas del mismo proyecto y nunca forman ciclos; la vista Cronograma las dibuja como flechas.
+
+**Automatizaciones:** reglas por proyecto «cuando se crea una tarea / cuando pasa a la columna X → avisar, asignar,
+cambiar prioridad, agregar etiqueta o poner vencimiento a N días». Corren dentro de la operación que las dispara, a
+nombre de quien la hizo (la actividad las marca como automáticas). Ninguna acción mueve tareas: no hay cadenas ni
+bucles. Asignar se saltea si la persona ya no tiene acceso (D18).
+
+**Auditoría y retención:** `AuditEvent` registra (con IP y copia de los nombres) los cambios de integrantes,
+invitaciones, equipos, configuración y proyectos —incluido borrarlos—; lo ven dueño y admins. `retention_days`
+(90/180/365/730 o sin límite; lo cambia solo un dueño) borra la actividad, la auditoría y los avisos más viejos: al
+cambiarla, al abrir la auditoría y con `python manage.py purge_retention` (para correr a diario con cron).
+
+**Integraciones:** calendario personal suscribible (iCal, enlace secreto regenerable) y webhooks salientes por
+organización (eventos de tareas y comentarios, firmados con HMAC-SHA256 en `X-Velatrix-Signature`, enviados en segundo
+plano, sin redirecciones, solo a direcciones https públicas —se verifica al guardar y al enviar— y pausados solos tras
+10 fallas seguidas). El email entrante queda pendiente (necesita un proveedor de correo).
+
 ## API v1
 
 Base: `/api/v1/` · Autenticación: `Authorization: Bearer <access>` · Errores en español.
@@ -114,8 +133,14 @@ servidor de Next.js (BFF) dentro de una cookie httpOnly; el navegador nunca los 
 | PATCH/DELETE | `organizations/{id}/teams/{team_id}/` | admin |
 | POST · DELETE | `organizations/{id}/teams/{team_id}/members/` `{user_id}` · `…/members/{user_id}/` | admin |
 | GET | `organizations/{id}/home/` | miembro · panel de Inicio: mis contadores, próximas tareas y (propietario/admin/líder) resumen de proyectos y carga por persona |
-| GET | `organizations/{id}/reports/?weeks=4\|8\|12\|26&board=` | miembro · completadas y creadas por semana, por persona (completadas, abiertas, vencidas) y totales; solo proyectos que ve |
+| GET | `organizations/{id}/reports/?weeks=4\|8\|12\|26&board=` | miembro · completadas y creadas por semana; totales, `projects` y `people` con abiertas, vencidas, resolución (días de creación a terminada: `median_days`, `p85_days`) y `on_time_rate`; solo proyectos que ve |
 | GET | `organizations/{id}/reports/completed/?weeks=&board=` | miembro · detalle de completadas del período (para exportar a CSV; máx. 5000) |
+| GET | `organizations/{id}/audit/?category=org\|member\|invitation\|team\|project&actor=&q=` | admin · auditoría (paginada); aplica la retención antes de listar |
+| GET/POST · DELETE | `me/calendar/` | yo · mi enlace de calendario iCal (POST lo regenera, DELETE lo desactiva) |
+| GET | `calendar/{token}.ics` | sin sesión (enlace secreto) · mis tareas abiertas con vencimiento; el frontend lo publica en `/ical/{token}.ics` |
+| GET/POST | `organizations/{id}/webhooks/` | admin · `{url, events[], board?}`; el `secret` se devuelve solo al crear |
+| PATCH/DELETE | `organizations/{id}/webhooks/{id}/` | admin · `{enabled, events, url}` |
+| POST | `organizations/{id}/webhooks/{id}/test/` | admin · envío de prueba (`ping`) |
 | GET | `organizations/{id}/activity/` | miembro · actividad reciente de los proyectos que ve (paginado) |
 | DELETE | `organizations/{id}/invitations/{inv_id}/` | admin (revoca) |
 | GET | `invitations/{token}/` | **público** — datos para mostrar la invitación |
@@ -144,6 +169,12 @@ El link de invitación es `{FRONTEND_URL}/invitacion/{token}`.
 | PATCH/DELETE | `boards/{id}/teams/{access_id}/` | admin · `{role}` |
 | GET/POST | `boards/{id}/labels/` | lector / editor · `{name, color}` (`gray`/`red`/`orange`/`yellow`/`green`/`teal`/`blue`/`purple`), nombre único por proyecto |
 | PATCH/DELETE | `boards/{id}/labels/{label_id}/` | admin |
+| GET/POST | `boards/{id}/fields/` | lector / líder · `{name, kind: text\|number\|date\|select\|checkbox, options?: [{label}]}` (hasta 10 por proyecto) |
+| PATCH/DELETE | `boards/{id}/fields/{field_id}/` | líder · `{name?, options?}` (el tipo no cambia). Borrar un campo u opción borra esos valores |
+| GET/POST | `boards/{id}/automations/` | lector / líder · `{trigger: task_created\|task_moved, column?, action: notify\|assign\|set_priority\|add_label\|set_due, audience?, user?, label?, priority?, days?}` (hasta 20) |
+| PATCH/DELETE | `boards/{id}/automations/{rule_id}/` | líder · solo `{enabled}` (para cambiar una regla se borra y se crea otra) |
+| POST | `tasks/{id}/dependencies/` | editor · `{blocked_by: id}` (misma tarjeta del proyecto, sin ciclos) |
+| DELETE | `tasks/{id}/dependencies/{blocker_id}/` | editor |
 | POST | `tasks/{id}/subtasks/` | editor · `{title}` → subtarea (un solo nivel) al final de la madre, en la primera columna sin terminar |
 | GET/POST | `tasks/{id}/checklist/` | lector / editor · `{text}` |
 | PATCH/DELETE | `checklist/{id}/` | editor (un lector responsable puede cambiar solo `done`) / editor |
@@ -170,7 +201,7 @@ queda registrado en la actividad (`assignees_removed`). Las vistas previas sirve
 **Tarea:** `title`, `description`, `priority` (`low`/`medium`/`high`/`urgent`), `start_date` (opcional, no posterior
 al vencimiento), `due_date`,
 `column`, `assignee_ids` (escritura) / `assignees` (lectura), `label_ids` / `labels` (del mismo proyecto),
-`checklist_total` y `checklist_done` (lectura), `parent`, `subtasks_total` y `subtasks_done` (lectura), `repeat` (`none`/`daily`/`weekdays`/`weekly`/`monthly`).
+`checklist_total` y `checklist_done` (lectura), `parent`, `subtasks_total` y `subtasks_done` (lectura), `custom` ({id del campo: valor}; al escribir se mezcla y `null` borra), `blocked_by` (ids, lectura), `repeat` (`none`/`daily`/`weekdays`/`weekly`/`monthly`).
 Para cambiar de columna se usa `move/`.
 
 **Recurrencia:** al pasar a una columna de terminadas, una tarea que se repite crea la próxima (misma información y

@@ -4,7 +4,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import Link from 'next/link'
 import { memo } from 'react'
 import { CSS } from '@dnd-kit/utilities'
-import { ChevronDown, ChevronsUp, ChevronUp, GripVertical, ListChecks, ListTree, MessageSquare, MoveRight, Repeat2 } from 'lucide-react'
+import { ChevronDown, ChevronsUp, ChevronUp, GripVertical, ListChecks, ListTree, Lock, MessageSquare, MoveRight, Repeat2 } from 'lucide-react'
 
 import { ActionMenu } from '@/components/ui/ActionMenu'
 import { LabelChip } from './Labels'
@@ -48,7 +48,7 @@ export function DueTag({ due, done, today }: { due: string | null; done: boolean
 }
 
 /** Datos de la tarjeta debajo del título; nada si la tarea no tiene ninguno. */
-export function CardMeta({ task, done, today }: { task: Task; done: boolean; today: string }) {
+export function CardMeta({ task, done, today, blocked = false }: { task: Task; done: boolean; today: string; blocked?: boolean }) {
   const repeats = Boolean(task.repeat && task.repeat !== 'none')
   const checklist = task.checklist_total ?? 0
   const checked = task.checklist_done ?? 0
@@ -56,7 +56,7 @@ export function CardMeta({ task, done, today }: { task: Task; done: boolean; tod
   const subtasks = task.subtasks_total ?? 0
   const subDone = task.subtasks_done ?? 0
   const hasMeta = task.priority !== 'medium' || task.due_date || task.comments_count > 0 || task.assignees.length > 0 || repeats
-    || checklist > 0 || labels.length > 0 || subtasks > 0
+    || checklist > 0 || labels.length > 0 || subtasks > 0 || blocked
   if (!hasMeta) return null
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -71,6 +71,11 @@ export function CardMeta({ task, done, today }: { task: Task; done: boolean; tod
       {repeats && (
         <span className="inline-flex items-center text-subtle" title={`Se repite: ${REPEAT_LABELS[task.repeat!].toLowerCase()}`}>
           <Repeat2 aria-hidden size={13} strokeWidth={1.75} /><span className="sr-only">Se repite: {REPEAT_LABELS[task.repeat!].toLowerCase()}</span>
+        </span>
+      )}
+      {blocked && !done && (
+        <span className="inline-flex items-center gap-1 text-[11px] text-warning" title="Bloqueada: espera a que termine otra tarea">
+          <Lock aria-hidden size={12} strokeWidth={1.75} /> <span className="sr-only">Bloqueada por otra tarea sin terminar</span>
         </span>
       )}
       {subtasks > 0 && (
@@ -155,8 +160,10 @@ const MemoMeta = memo(CardMeta)
  * Rendimiento: durante un arrastre dnd-kit vuelve a renderizar todas las tarjetas; por eso acá
  * solo queda lo que cambia (posición, asa) y el contenido va en partes memorizadas.
  */
-export const TaskCard = memo(function TaskCard({ task, done, today, canMove, columns, currentColumn, onMoveTo, href, selected, onOpen }: {
+export const TaskCard = memo(function TaskCard({ task, done, today, canMove, columns, currentColumn, onMoveTo, href, selected, onOpen, blocked = false }: {
   task: Task
+  /** Tiene alguna dependencia sin terminar. */
+  blocked?: boolean
   done: boolean
   today: string
   canMove: boolean
@@ -200,7 +207,7 @@ export const TaskCard = memo(function TaskCard({ task, done, today, canMove, col
           </div>
         )}
       </div>
-      <MemoMeta task={task} done={done} today={today} />
+      <MemoMeta task={task} done={done} today={today} blocked={blocked} />
     </li>
   )
 })
