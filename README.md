@@ -72,6 +72,11 @@ Usuario ──< Membresía >── Organización ──< Tablero ──< Columna
 
 ---
 
+**Subtareas:** una tarea puede tener subtareas (un solo nivel). Son tareas completas (responsables, fechas, estado,
+comentarios), pero no son tarjetas del tablero: se ven dentro de su madre. Su `position` es el orden dentro de la madre
+y moverlas solo cambia su estado. Cuentan en Mis tareas, Inicio, búsqueda y reportes; el avance del proyecto cuenta
+solo las tarjetas. Borrar la madre borra sus subtareas; duplicar un proyecto con tareas copia las subtareas abiertas.
+
 ## API v1
 
 Base: `/api/v1/` · Autenticación: `Authorization: Bearer <access>` · Errores en español.
@@ -139,6 +144,7 @@ El link de invitación es `{FRONTEND_URL}/invitacion/{token}`.
 | PATCH/DELETE | `boards/{id}/teams/{access_id}/` | admin · `{role}` |
 | GET/POST | `boards/{id}/labels/` | lector / editor · `{name, color}` (`gray`/`red`/`orange`/`yellow`/`green`/`teal`/`blue`/`purple`), nombre único por proyecto |
 | PATCH/DELETE | `boards/{id}/labels/{label_id}/` | admin |
+| POST | `tasks/{id}/subtasks/` | editor · `{title}` → subtarea (un solo nivel) al final de la madre, en la primera columna sin terminar |
 | GET/POST | `tasks/{id}/checklist/` | lector / editor · `{text}` |
 | PATCH/DELETE | `checklist/{id}/` | editor (un lector responsable puede cambiar solo `done`) / editor |
 | GET/POST | `boards/{id}/tasks/` | lector / editor |
@@ -164,7 +170,7 @@ queda registrado en la actividad (`assignees_removed`). Las vistas previas sirve
 **Tarea:** `title`, `description`, `priority` (`low`/`medium`/`high`/`urgent`), `start_date` (opcional, no posterior
 al vencimiento), `due_date`,
 `column`, `assignee_ids` (escritura) / `assignees` (lectura), `label_ids` / `labels` (del mismo proyecto),
-`checklist_total` y `checklist_done` (lectura), `repeat` (`none`/`daily`/`weekdays`/`weekly`/`monthly`).
+`checklist_total` y `checklist_done` (lectura), `parent`, `subtasks_total` y `subtasks_done` (lectura), `repeat` (`none`/`daily`/`weekdays`/`weekly`/`monthly`).
 Para cambiar de columna se usa `move/`.
 
 **Recurrencia:** al pasar a una columna de terminadas, una tarea que se repite crea la próxima (misma información y

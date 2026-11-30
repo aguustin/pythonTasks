@@ -1,6 +1,6 @@
 'use client'
 
-import { Bell, BellRing, ChevronDown, History, Link2, Trash2, X } from 'lucide-react'
+import { Bell, BellRing, ChevronDown, CornerLeftUp, History, Link2, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { ActionMenu } from '@/components/ui/ActionMenu'
@@ -17,6 +17,7 @@ import { AssigneePicker } from './AssigneePicker'
 import { Checklist } from './Checklist'
 import { LabelPicker } from './Labels'
 import { Comments } from './Comments'
+import { Subtasks } from './Subtasks'
 import { DescriptionEditor } from './DescriptionEditor'
 import { PriorityTag } from './TaskCard'
 
@@ -32,7 +33,7 @@ const control = 'h-9 w-full rounded-[var(--radius-field)] border border-input-bo
  * propia (?tarea=id). Cada campo se guarda solo, al salir de él o al elegir un valor; si la API
  * lo rechaza, vuelve al valor anterior y se avisa. Esc cierra.
  */
-export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLabel, onChecklistCounts, columns, currentColumn, people, me, role, canEdit, canMove, archived, today, onClose, onSave, onMove, onDelete }: {
+export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLabel, onChecklistCounts, columns, currentColumn, people, me, role, canEdit, canMove, archived, today, onClose, onSave, onMove, onDelete, parentTask, subtasks, canToggleSubtask, onToggleSubtask, onCreateSubtask, onOpenTask }: {
   projectId: number
   task: Task | null
   /** La tarea no existe o no es de este proyecto. */
@@ -55,6 +56,14 @@ export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLa
   onSave: (changes: TaskChanges) => Promise<ActionResult<Task>>
   onMove: (columnId: number) => void
   onDelete: () => Promise<string | void>
+  /** Si la tarea abierta es una subtarea, su madre. */
+  parentTask: Task | null
+  /** Subtareas de la tarea abierta (vacío si es una subtarea). */
+  subtasks: Task[]
+  canToggleSubtask: (task: Task) => boolean
+  onToggleSubtask: (task: Task, done: boolean) => void
+  onCreateSubtask: (title: string) => Promise<ActionResult<Task>>
+  onOpenTask: (id: number) => void
 }) {
   const toast = useToast()
   const panelRef = useRef<HTMLElement>(null)
@@ -196,6 +205,13 @@ export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLa
       ) : (
         <div className="flex-1 overflow-y-auto">
           <div className="space-y-5 px-5 py-5">
+            {parentTask && (
+              <button type="button" onClick={() => onOpenTask(parentTask.id)}
+                className="-mb-3 inline-flex max-w-full items-center gap-1.5 rounded-[var(--radius-sm)] text-[12px] text-muted hover:text-text hover:underline">
+                <CornerLeftUp aria-hidden size={13} className="shrink-0" />
+                <span className="truncate">Subtarea de «{parentTask.title}»</span>
+              </button>
+            )}
             {canEdit ? (
               <textarea value={title ?? shown.title} rows={1} maxLength={200} aria-label="Título de la tarea"
                 onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))}
@@ -322,6 +338,11 @@ export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLa
             <DescriptionEditor key={shown.id} value={shown.description} canEdit={canEdit}
               onSave={async (d) => { await save({ description: d }, { description: d }) }} />
 
+            {!shown.parent && (
+              <Subtasks key={`st-${shown.id}`} subtasks={subtasks} columns={columns} today={today} canEdit={canEdit}
+                canToggle={canToggleSubtask} onToggle={onToggleSubtask} onOpen={onOpenTask} onCreate={onCreateSubtask} />
+            )}
+
             <Checklist key={`cl-${shown.id}`} taskId={shown.id} initial={detail?.checklist ?? EMPTY_CHECKLIST} loading={!detail}
               canEdit={canEdit} canToggle={canMove} onCounts={onChecklistCounts} />
 
@@ -356,7 +377,9 @@ export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLa
 
       <ConfirmDialog open={confirmDelete} onClose={() => setConfirmDelete(false)} title="¿Eliminar la tarea?"
         confirmLabel="Eliminar tarea" pendingLabel="Eliminando…" onConfirm={onDelete}>
-        <p className="text-muted">Se elimina «{shown?.title}» con sus comentarios. No se puede deshacer.</p>
+        <p className="text-muted">
+          Se elimina «{shown?.title}» con sus comentarios{subtasks.length > 0 ? ` y sus ${subtasks.length === 1 ? 'subtarea' : `${subtasks.length} subtareas`}` : ''}. No se puede deshacer.
+        </p>
       </ConfirmDialog>
     </aside>
   )

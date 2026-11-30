@@ -71,7 +71,9 @@ export function activityText(a: Pick<Activity, 'verb' | 'verb_display' | 'data'>
     case 'column_created': return `creó la columna ${quoted(d.name)}`
     case 'column_updated': return `editó la columna ${quoted(d.name)}`
     case 'column_deleted': return `eliminó la columna ${quoted(d.name)}`
-    case 'task_created': return inTask ? 'creó la tarea' : `creó la tarea ${t}`
+    case 'task_created':
+      if (d.parent_title) return inTask ? `la creó como subtarea de ${quoted(d.parent_title)}` : `creó la subtarea ${t} en ${quoted(d.parent_title)}`
+      return inTask ? 'creó la tarea' : `creó la tarea ${t}`
     case 'task_updated': return inTask ? `cambió ${fieldsText(d)}` : `cambió ${fieldsText(d)} de ${t}`
     case 'task_moved':
       return `${inTask ? 'la movió' : `movió ${t}`} de ${str(d.from_column)} a ${str(d.to_column)}`

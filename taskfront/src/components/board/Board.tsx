@@ -21,7 +21,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
-  createColumn, createLabel, createTask, deleteColumn, deleteTask, loadTaskDetail, moveTask, reorderColumns, updateColumn, updateTask,
+  createColumn, createLabel, createSubtask as createSubtaskAction, createTask, deleteColumn, deleteTask, loadTaskDetail, moveTask, reorderColumns, updateColumn, updateTask,
   type TaskDetailData,
 } from '@/app/(workspace)/proyectos/actions'
 import { useToast } from '@/components/ui/Toast'
@@ -188,6 +188,53 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
       })
     })
   }, [enqueue, toast])
+
+  // ── Subtareas (no son tarjetas: no pasan por los grupos de columnas) ────────
+  const isDoneColumn = useCallback((id: number) => columns.some((c) => c.id === id && c.is_done), [columns])
+
+  /** Ajusta optimista el contador de subtareas de la tarjeta madre. */
+  const bumpParent = useCallback((parentId: number, total: number, done: number) => {
+    setPatched((all) => {
+      const p = all[parentId] ?? byIdRef.current.get(parentId)
+      return p ? { ...all, [parentId]: { ...p, subtasks_total: (p.subtasks_total ?? 0) + total, subtasks_done: (p.subtasks_done ?? 0) + done } } : all
+    })
+  }, [])
+
+  const createSubtask = useCallback((parentId: number, title: string) => enqueue(async () => {
+    const res = await attempt(() => createSubtaskAction(parentId, title))
+    if (res.ok) {
+      setCreated((all) => [...all, res.data])
+      bumpParent(parentId, 1, isDoneColumn(res.data.column) ? 1 : 0)
+    }
+    return res
+  }), [enqueue, bumpParent, isDoneColumn])
+
+  /** Cambia el estado (columna) de una subtarea: optimista; si falla, vuelve atrás. */
+  const setSubtaskColumn = useCallback((sub: Task, columnId: number) => {
+    if (sub.column === columnId || !sub.parent) return
+    const parentId = sub.parent
+    const delta = (isDoneColumn(columnId) ? 1 : 0) - (isDoneColumn(sub.column) ? 1 : 0)
+    setPatched((all) => ({ ...all, [sub.id]: { ...sub, column: columnId } }))
+    if (delta) bumpParent(parentId, 0, delta)
+    void enqueue(async () => {
+      const res = await attempt(() => moveTask(sub.id, columnId, 0))
+      if (res.ok) setPatched((all) => ({ ...all, [sub.id]: res.data }))
+      else {
+        setPatched((all) => ({ ...all, [sub.id]: sub }))
+        if (delta) bumpParent(parentId, 0, -delta)
+        toast({ tone: 'error', message: `No se pudo cambiar la subtarea. ${res.error}` })
+      }
+    })
+  }, [enqueue, bumpParent, isDoneColumn, toast])
+
+  const toggleSubtask = useCallback((sub: Task, done: boolean) => {
+    const target = [...columns].sort((a, b) => a.position - b.position).find((c) => c.is_done === done)
+    if (!target) {
+      toast({ tone: 'error', message: done ? 'El proyecto no tiene una columna de terminadas.' : 'El proyecto no tiene columnas sin terminar.' })
+      return
+    }
+    setSubtaskColumn(sub, target.id)
+  }, [columns, setSubtaskColumn, toast])
 
   const removeTask = useCallback((taskId: number) => enqueue(async () => {
     const res = await attempt(() => deleteTask(taskId))
@@ -381,6 +428,8 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
   // Movimiento sin arrastre ("Mover a…" o el selector del panel): al final de la columna elegida.
   // La tarjeta sale de la vista, así que se confirma con un aviso, pero solo cuando la API lo aceptó.
   const moveTo = (taskId: number, columnId: number) => {
+    const sub = byId.get(taskId)
+    if (sub?.parent) return setSubtaskColumn(sub, columnId)
     if (columnOf.get(taskId) === columnId) return
     const col = columns.find((c) => c.id === columnId)
     commitMove(taskId, columnId, (groups[columnId] ?? []).filter((id) => id !== taskId).length, col && `Tarea movida a ${col.name}.`)
@@ -434,7 +483,12 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
   }
 
   const openTaskData = openId !== null ? byId.get(openId) ?? null : null
-  const openColumn = openId !== null ? columnOf.get(openId) ?? null : null
+  // Una subtarea no está en las columnas del tablero: su estado es su propia columna.
+  const openColumn = openId !== null ? columnOf.get(openId) ?? openTaskData?.column ?? null : null
+  const openParent = openTaskData?.parent ? byId.get(openTaskData.parent) ?? null : null
+  const openSubtasks = openTaskData && !openTaskData.parent
+    ? [...byId.values()].filter((t) => t.parent === openTaskData.id).sort((a, b) => a.position - b.position || a.id - b.id)
+    : NO_TASKS
   // El del servidor (más fresco después de cada refresco) tiene prioridad sobre el pedido aparte.
   const openDetail = detail && detail.taskId === openId ? detail : fetched && fetched.taskId === openId ? fetched : null
 
@@ -525,10 +579,17 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
           onSave={(changes) => saveTask(openId, changes)}
           onMove={(columnId) => moveTo(openId, columnId)}
           onDelete={async () => {
+            const parent = openTaskData?.parent
             const error = await removeTask(openId)
             if (error) return error
-            closeTask()
-          }} />
+            if (parent) {
+              bumpParent(parent, -1, openTaskData && isDoneColumn(openTaskData.column) ? -1 : 0)
+              stableOpen(parent) // al borrar una subtarea, vuelve a la madre
+            } else closeTask()
+          }}
+          parentTask={openParent} subtasks={openSubtasks}
+          canToggleSubtask={(t) => movable(t)} onToggleSubtask={toggleSubtask}
+          onCreateSubtask={(title) => createSubtask(openId, title)} onOpenTask={stableOpen} />
       )}
 
       <DeleteColumnDialog key={deleting?.id ?? 0} column={deleting} columns={columns}
@@ -569,3 +630,5 @@ function BoardColumn({ column, count, hidden, header, footer, children }: {
     </section>
   )
 }
+
+const NO_TASKS: Task[] = []

@@ -24,6 +24,10 @@ export type Task = {
   labels?: Label[]
   checklist_total?: number
   checklist_done?: number
+  /** Tarea madre (si es una subtarea: no es una tarjeta del tablero). */
+  parent?: number | null
+  subtasks_total?: number
+  subtasks_done?: number
   created_by?: Person | null
   created_at?: string
   updated_at?: string
@@ -117,6 +121,7 @@ export const canEditTasks = (role: BoardRole, archived: boolean) => !archived &&
 export function groupByColumn(columns: Column[], tasks: Task[]): Record<number, number[]> {
   const groups: Record<number, number[]> = Object.fromEntries(columns.map((c) => [c.id, [] as number[]]))
   for (const t of [...tasks].sort((a, b) => a.position - b.position || a.id - b.id)) {
+    if (t.parent) continue // las subtareas se ven dentro de su madre, no como tarjetas
     ;(groups[t.column] ??= []).push(t.id)
   }
   return groups

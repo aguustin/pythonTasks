@@ -16,6 +16,8 @@ export type MyTask = Task & {
   is_done: boolean
   /** Puede editarla (editor o más): se le ofrece cambiar la fecha desde Mi trabajo. */
   can_edit?: boolean
+  /** Si es una subtarea, el título de su tarea madre. */
+  parent_title?: string | null
 }
 
 /** Suma días a una fecha AAAA-MM-DD (sin zona horaria: es una fecha de calendario). */

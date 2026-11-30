@@ -566,3 +566,14 @@ export async function getAddablePeople(boardId: number): Promise<ActionResult<Ad
     data: members.data.filter((m) => !inside.has(m.user.id)).map((m) => ({ ...m.user, org_role: m.role })),
   }
 }
+
+/** Subtarea nueva (al final de la tarea madre, en la primera columna sin terminar). */
+export async function createSubtask(parentId: number, title: string): Promise<ActionResult<Task>> {
+  const clean = title.trim()
+  if (!validId(parentId)) return { ok: false, error: 'Tarea inválida.' }
+  if (!clean) return { ok: false, error: 'El título es obligatorio.' }
+  const res = await apiAction<Task>(`/tasks/${parentId}/subtasks/`, 'POST', { title: clean.slice(0, 200) })
+  if (!res.ok && res.status === 404) return { ok: false, error: GONE }
+  if (!res.ok) return failure(res)
+  return { ok: true, data: res.data }
+}

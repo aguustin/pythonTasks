@@ -108,6 +108,7 @@ export function MyTaskRow({ task, today, orgName }: { task: MyTask; today: strin
           <span className="inline-flex min-w-0 items-center gap-1.5">
             <span aria-hidden style={colorVars(task.board_color)} className="size-2 shrink-0 rounded-[2px] bg-[var(--pc)] dark:bg-[var(--pc-dark)]" />
             <span className="truncate">{task.board_title}</span>
+            {task.parent_title && <><span aria-hidden>·</span><span className="truncate">Subtarea de «{task.parent_title}»</span></>}
             <span aria-hidden>·</span>
             <span className="truncate">{task.column_name}</span>
           </span>

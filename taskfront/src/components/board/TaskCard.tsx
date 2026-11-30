@@ -4,7 +4,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import Link from 'next/link'
 import { memo } from 'react'
 import { CSS } from '@dnd-kit/utilities'
-import { ChevronDown, ChevronsUp, ChevronUp, GripVertical, ListChecks, MessageSquare, MoveRight, Repeat2 } from 'lucide-react'
+import { ChevronDown, ChevronsUp, ChevronUp, GripVertical, ListChecks, ListTree, MessageSquare, MoveRight, Repeat2 } from 'lucide-react'
 
 import { ActionMenu } from '@/components/ui/ActionMenu'
 import { LabelChip } from './Labels'
@@ -53,8 +53,10 @@ export function CardMeta({ task, done, today }: { task: Task; done: boolean; tod
   const checklist = task.checklist_total ?? 0
   const checked = task.checklist_done ?? 0
   const labels = task.labels ?? []
+  const subtasks = task.subtasks_total ?? 0
+  const subDone = task.subtasks_done ?? 0
   const hasMeta = task.priority !== 'medium' || task.due_date || task.comments_count > 0 || task.assignees.length > 0 || repeats
-    || checklist > 0 || labels.length > 0
+    || checklist > 0 || labels.length > 0 || subtasks > 0
   if (!hasMeta) return null
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -69,6 +71,13 @@ export function CardMeta({ task, done, today }: { task: Task; done: boolean; tod
       {repeats && (
         <span className="inline-flex items-center text-subtle" title={`Se repite: ${REPEAT_LABELS[task.repeat!].toLowerCase()}`}>
           <Repeat2 aria-hidden size={13} strokeWidth={1.75} /><span className="sr-only">Se repite: {REPEAT_LABELS[task.repeat!].toLowerCase()}</span>
+        </span>
+      )}
+      {subtasks > 0 && (
+        <span className={`inline-flex items-center gap-1 font-mono text-[11px] ${subDone === subtasks ? 'text-success' : 'text-subtle'}`}
+          title={`Subtareas: ${subDone} de ${subtasks}`}>
+          <ListTree aria-hidden size={12} strokeWidth={1.75} /> {subDone}/{subtasks}
+          <span className="sr-only">subtareas terminadas</span>
         </span>
       )}
       {checklist > 0 && (

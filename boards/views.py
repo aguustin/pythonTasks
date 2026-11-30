@@ -57,10 +57,11 @@ def with_progress(boards, today=None):
     """Anota avance: total de tareas, terminadas y vencidas (sin terminar y con fecha pasada)."""
     today = today or timezone.localdate()
     return boards.annotate(
-        tasks_total=Count('tasks', distinct=True),
-        tasks_done=Count('tasks', filter=Q(tasks__column__is_done=True), distinct=True),
+        # Solo las tarjetas del tablero: las subtareas no cuentan para el avance del proyecto.
+        tasks_total=Count('tasks', filter=Q(tasks__parent__isnull=True), distinct=True),
+        tasks_done=Count('tasks', filter=Q(tasks__parent__isnull=True, tasks__column__is_done=True), distinct=True),
         tasks_overdue=Count(
-            'tasks', filter=Q(tasks__due_date__lt=today, tasks__column__is_done=False), distinct=True
+            'tasks', filter=Q(tasks__parent__isnull=True, tasks__due_date__lt=today, tasks__column__is_done=False), distinct=True
         ),
     )
 
@@ -82,13 +83,15 @@ def filter_by_team(request, org_pk, boards):
 
 def tasks_queryset():
     return (
-        Task.objects.select_related('column', 'board', 'created_by')
+        Task.objects.select_related('column', 'board', 'created_by', 'parent')
         .prefetch_related('assignees')
         .prefetch_related('labels')
         .annotate(
             comments_count=Count('comments', distinct=True),
             checklist_total=Count('checklist', distinct=True),
             checklist_done=Count('checklist', filter=Q(checklist__done=True), distinct=True),
+            subtasks_total=Count('subtasks', distinct=True),
+            subtasks_done=Count('subtasks', filter=Q(subtasks__column__is_done=True), distinct=True),
         )
     )
 
@@ -496,6 +499,19 @@ class TaskViewSet(
         self._task = task
         data = self.get_serializer(tasks_queryset().get(pk=task.pk)).data
         return Response({**data, **extra})
+
+    @action(detail=True, methods=['post'])
+    def subtasks(self, request, pk=None):
+        """POST /tasks/<id>/subtasks/ {title} — crea una subtarea (editor o más; un solo nivel)."""
+        task = self.get_object()
+        self._require(task, BoardRole.EDITOR)
+        require_writable(task.board)
+        title = ' '.join(str(request.data.get('title', '')).split())[:200]
+        if not title:
+            raise ValidationError({'title': 'El título es obligatorio.'})
+        sub = services.create_subtask(task, request.user, title)
+        self._task = sub
+        return Response(self.get_serializer(tasks_queryset().get(pk=sub.pk)).data, status=status.HTTP_201_CREATED)
 
     @action(detail=True, methods=['post'])
     def complete(self, request, pk=None):

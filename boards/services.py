@@ -136,8 +136,15 @@ def delete_column(column, actor, move_to=None):
             )
         if move_to.board_id != board.id or move_to.pk == column.pk:
             raise ValidationError({'move_to': 'Columna de destino inválida.'})
+        # Las subtareas cambian de columna sin tocar su orden (es dentro de la madre).
+        subtasks = Task.objects.filter(column=column, parent__isnull=False)
+        if move_to.is_done:
+            subtasks.filter(completed_at__isnull=True).update(completed_at=timezone.now())
+        else:
+            subtasks.update(completed_at=None)
+        subtasks.update(column=move_to)
         start = next_position(move_to)
-        for offset, task in enumerate(Task.objects.filter(column=column).order_by('position', 'id')):
+        for offset, task in enumerate(Task.objects.filter(column=column, parent__isnull=True).order_by('position', 'id')):
             task.column = move_to
             task.position = start + offset
             task.completed_at = (task.completed_at or timezone.now()) if move_to.is_done else None
@@ -160,21 +167,36 @@ def reorder_columns(board, ordered_ids):
 # ── Tareas ───────────────────────────────────────────────────────────────────
 
 def _reindex_tasks(column, exclude_id=None):
-    qs = Task.objects.filter(column=column).order_by('position', 'id')
+    # Solo las tarjetas del tablero: las subtareas ordenan dentro de su madre.
+    qs = Task.objects.filter(column=column, parent__isnull=True).order_by('position', 'id')
     if exclude_id:
         qs = qs.exclude(pk=exclude_id)
     return list(qs)
 
 
 def next_position(column):
-    current_max = Task.objects.filter(column=column).aggregate(m=Max('position'))['m']
+    current_max = Task.objects.filter(column=column, parent__isnull=True).aggregate(m=Max('position'))['m']
     return 0 if current_max is None else current_max + 1
 
 
 @transaction.atomic
 def move_task(task, column, position, actor):
-    """Mueve la tarea a `column` en el índice `position` y renumera ambas columnas."""
+    """
+    Mueve la tarea a `column` en el índice `position` y renumera ambas columnas.
+    Una subtarea solo cambia de estado (columna): su orden es dentro de la madre, no se toca.
+    """
     source = task.column
+    if task.parent_id:
+        if source.pk == column.pk:
+            return task
+        task.column = column
+        if column.is_done and not source.is_done:
+            task.completed_at = timezone.now()
+        elif not column.is_done:
+            task.completed_at = None
+        task.save(update_fields=['column', 'completed_at', 'updated_at'])
+        _after_move(task, source, column, actor)
+        return task
     siblings = _reindex_tasks(column, exclude_id=task.pk)
     position = max(0, min(position, len(siblings)))
     siblings.insert(position, task)
@@ -197,13 +219,41 @@ def move_task(task, column, position, actor):
         for i, t in enumerate(_reindex_tasks(source)):
             if t.position != i:
                 Task.objects.filter(pk=t.pk).update(position=i)
-        log(task.board, actor, Activity.Verb.TASK_MOVED, task=task,
-            title=task.title, from_column=source.name, to_column=column.name)
-        if column.is_done and not source.is_done:
-            from notifications.services import notify_completed  # evita importación circular
-            notify_completed(task, actor)
-            spawn_next_occurrence(task, actor)
+        _after_move(task, source, column, actor)
     return task
+
+
+def _after_move(task, source, column, actor):
+    log(task.board, actor, Activity.Verb.TASK_MOVED, task=task,
+        title=task.title, from_column=source.name, to_column=column.name)
+    if column.is_done and not source.is_done:
+        from notifications.services import notify_completed  # evita importación circular
+        notify_completed(task, actor)
+        spawn_next_occurrence(task, actor)
+
+
+# ── Subtareas ────────────────────────────────────────────────────────────────
+
+def _next_subtask_position(parent):
+    current_max = parent.subtasks.aggregate(m=Max('position'))['m']
+    return 0 if current_max is None else current_max + 1
+
+
+@transaction.atomic
+def create_subtask(parent, actor, title):
+    """Subtarea al final de la madre, en la primera columna sin terminar. Un solo nivel."""
+    from rest_framework.exceptions import ValidationError
+
+    if parent.parent_id:
+        raise ValidationError({'parent': 'Una subtarea no puede tener subtareas.'})
+    column = (parent.board.columns.filter(is_done=False).order_by('position').first()
+              or parent.board.columns.order_by('position').first())
+    sub = Task.objects.create(
+        board=parent.board, column=column, parent=parent, position=_next_subtask_position(parent),
+        created_by=actor, title=title, completed_at=timezone.now() if column.is_done else None,
+    )
+    log(parent.board, actor, Activity.Verb.TASK_CREATED, task=sub, title=sub.title, parent_title=parent.title)
+    return sub
 
 
 # ── Recurrencia ──────────────────────────────────────────────────────────────
@@ -256,7 +306,8 @@ def spawn_next_occurrence(task, actor):
     if task.start_date and task.due_date:
         start = due - (task.due_date - task.start_date)  # misma duración
     nxt = Task.objects.create(
-        board=task.board, column=column, position=next_position(column), created_by=actor,
+        board=task.board, column=column, created_by=actor, parent=task.parent,
+        position=_next_subtask_position(task.parent) if task.parent_id else next_position(column),
         title=task.title, description=task.description, priority=task.priority, repeat=task.repeat,
         start_date=start, due_date=due,
     )
@@ -298,9 +349,17 @@ def duplicate_board(source, user, *, title, include_tasks=False, include_members
         for m in source.members.exclude(user=user):
             BoardMember.objects.create(board=board, user=m.user, role=m.role)
     if include_tasks:
-        for t in source.tasks.filter(column__is_done=False).order_by('column__position', 'position', 'id'):
+        copies = {}
+        # Primero las tarjetas y después sus subtareas (abiertas, de madres copiadas).
+        open_tasks = source.tasks.filter(column__is_done=False)
+        ordered = [*open_tasks.filter(parent__isnull=True).order_by('column__position', 'position', 'id'),
+                   *open_tasks.filter(parent__isnull=False).order_by('parent_id', 'position', 'id')]
+        for t in ordered:
+            if t.parent_id and t.parent_id not in copies:
+                continue
             copy = Task.objects.create(
                 board=board, column=columns[t.column_id], position=t.position, created_by=user,
+                parent=copies.get(t.parent_id),
                 title=t.title, description=t.description, priority=t.priority, repeat=t.repeat,
                 start_date=t.start_date if keep_dates else None,
                 due_date=t.due_date if keep_dates else None,
@@ -308,6 +367,7 @@ def duplicate_board(source, user, *, title, include_tasks=False, include_members
             copy.assignees.set([u for u in t.assignees.all() if board_role(u, board) is not None])
             copy.labels.set([labels[lb.pk] for lb in t.labels.all()])
             copy_checklist(t, copy)
+            copies[t.pk] = copy
     log(board, user, Activity.Verb.BOARD_CREATED, title=board.title, duplicated_from=source.title)
     return board
 

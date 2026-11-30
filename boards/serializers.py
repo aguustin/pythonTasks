@@ -181,6 +181,8 @@ class TaskSerializer(serializers.ModelSerializer):
     comments_count = serializers.IntegerField(read_only=True, default=0)
     checklist_total = serializers.IntegerField(read_only=True, default=0)
     checklist_done = serializers.IntegerField(read_only=True, default=0)
+    subtasks_total = serializers.IntegerField(read_only=True, default=0)
+    subtasks_done = serializers.IntegerField(read_only=True, default=0)
     labels = LabelSerializer(many=True, read_only=True)
     label_ids = serializers.PrimaryKeyRelatedField(
         queryset=Label.objects.all(), many=True, write_only=True, required=False, source='labels'
@@ -193,8 +195,9 @@ class TaskSerializer(serializers.ModelSerializer):
             'assignees', 'assignee_ids', 'position', 'created_by', 'repeat',
             'created_at', 'updated_at', 'completed_at', 'comments_count',
             'checklist_total', 'checklist_done', 'labels', 'label_ids',
+            'parent', 'subtasks_total', 'subtasks_done',
         ]
-        read_only_fields = ['id', 'board', 'position', 'created_by', 'created_at', 'updated_at', 'completed_at']
+        read_only_fields = ['id', 'board', 'position', 'created_by', 'created_at', 'updated_at', 'completed_at', 'parent']
 
     def validate_title(self, value):
         value = value.strip()
@@ -253,9 +256,10 @@ class TaskSummarySerializer(TaskSerializer):
     is_done = serializers.BooleanField(source='column.is_done', read_only=True)
     # Si quien pide puede editar la tarea (editor o más, proyecto no archivado): para ofrecer cambiar la fecha.
     can_edit = serializers.SerializerMethodField()
+    parent_title = serializers.CharField(source='parent.title', read_only=True, default=None)
 
     class Meta(TaskSerializer.Meta):
-        fields = TaskSerializer.Meta.fields + ['board_title', 'board_color', 'organization', 'column_name', 'is_done', 'can_edit']
+        fields = TaskSerializer.Meta.fields + ['board_title', 'board_color', 'organization', 'column_name', 'is_done', 'can_edit', 'parent_title']
 
     def get_can_edit(self, task):
         request = self.context.get('request')

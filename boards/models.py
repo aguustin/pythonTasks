@@ -196,6 +196,9 @@ class Task(models.Model):
     # Recurrencia: al terminarla se crea la próxima (una sola vez: next_occurrence lo registra).
     repeat = models.CharField('repetir', max_length=10, choices=Repeat.choices, default=Repeat.NONE)
     next_occurrence = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    # Subtarea (un solo nivel). No es una tarjeta del tablero: se ve dentro de su tarea madre.
+    # Su `position` es el orden dentro de la madre, no dentro de la columna.
+    parent = models.ForeignKey('self', on_delete=models.CASCADE, null=True, blank=True, related_name='subtasks')
 
     class Meta:
         verbose_name = 'tarea'

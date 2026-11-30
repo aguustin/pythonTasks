@@ -92,3 +92,10 @@ test('filtros: lectura y escritura en la URL', () => {
   assert.equal(activeFilters(f), 4)
   assert.equal(writeFilters(p, EMPTY_FILTERS).toString(), 'tarea=5')
 })
+
+test('las subtareas no son tarjetas del tablero', () => {
+  const t = (id: number, column: number, parent: number | null = null) =>
+    ({ id, column, position: id, parent, board: 1, title: '', description: '', priority: 'medium', due_date: null, assignees: [], completed_at: null, comments_count: 0 }) as const
+  const groups = groupByColumn([{ id: 1 }, { id: 2 }] as never, [t(1, 1), t(2, 1, 1), t(3, 2)] as never)
+  assert.deepEqual(groups, { 1: [1], 2: [3] })
+})
