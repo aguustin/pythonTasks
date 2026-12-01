@@ -188,8 +188,12 @@ export function TimelineView({ rows, byId, columns, today, color, onOpen, select
                       onPointerCancel={() => setDrag(null)}
                       onClick={(e) => { if (!onMove || e.detail === 0) onOpen(task.id) }}
                       style={{ ...colorVars(color), left, width: Math.max(width, w), top: i * ROW + 7, height: ROW - 14 }}
-                      className={`absolute z-[15] flex items-center gap-1 overflow-visible rounded-[5px] px-1.5 text-left text-[11.5px] font-medium text-white shadow-sm ${
-                        done ? 'bg-[var(--pc)]/45 dark:bg-[var(--pc-dark)]/45' : 'bg-[var(--pc)] dark:bg-[var(--pc-dark)]'
+                      className={`absolute z-[15] flex items-center gap-1 overflow-visible rounded-[5px] px-1.5 text-left text-[11.5px] font-medium shadow-sm ${
+                        // Contraste AA: texto blanco sobre el color claro del proyecto; texto oscuro sobre su par
+                        // del tema oscuro. Terminadas: contorno del color y texto atenuado (no un fondo desteñido).
+                        done
+                          ? 'border-2 border-[var(--pc)] bg-surface text-muted line-through dark:border-[var(--pc-dark)]'
+                          : 'bg-[var(--pc)] text-white dark:bg-[var(--pc-dark)] dark:text-bg'
                       } ${onMove ? 'cursor-grab touch-none active:cursor-grabbing' : ''} ${selectedId === task.id ? 'ring-2 ring-focus ring-offset-1' : ''} ${shift ? 'opacity-80' : ''}`}>
                       {conflict && <AlertTriangle aria-hidden size={12} className="shrink-0" />}
                       <span className={`whitespace-nowrap ${width < 120 ? 'absolute left-full ml-1.5 text-text' : 'truncate'}`}>{task.title}</span>

@@ -26,7 +26,7 @@ def describe(rule):
         AutomationRule.Action.ASSIGN: f'asignar a {rule.user.full_name if rule.user else "alguien"}',
         AutomationRule.Action.SET_PRIORITY: f'prioridad {PRIORITY_NAMES.get(rule.priority, rule.priority).lower()}',
         AutomationRule.Action.ADD_LABEL: f'etiqueta «{rule.label.name if rule.label else ""}»',
-        AutomationRule.Action.SET_DUE: f'vence en {rule.days} {"día" if rule.days == 1 else "días"}',
+        AutomationRule.Action.SET_DUE: f'vence en {rule.days} {"día" if rule.days == 1 else "días"} (si no tenía fecha)',
     }[rule.action]
     return f'{when}: {action}'
 
@@ -77,9 +77,10 @@ def _apply(rule, task, actor):
         task.labels.add(rule.label)
         return ['labels']
     if rule.action == A.SET_DUE:
-        due = timezone.localdate() + timedelta(days=rule.days or 0)
-        if task.due_date == due:
+        # Solo a las que no tienen fecha: nunca pisa un vencimiento que alguien eligió.
+        if task.due_date is not None:
             return []
+        due = timezone.localdate() + timedelta(days=rule.days or 0)
         task.due_date = due
         fields = ['due_date', 'updated_at']
         if task.start_date and task.start_date > due:

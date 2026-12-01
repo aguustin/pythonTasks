@@ -171,7 +171,7 @@ def reorder_columns(board, ordered_ids):
 
 def _reindex_tasks(column, exclude_id=None):
     # Solo las tarjetas del tablero: las subtareas ordenan dentro de su madre.
-    qs = Task.objects.filter(column=column, parent__isnull=True).order_by('position', 'id')
+    qs = Task.objects.filter(column=column, parent__isnull=True).only('id', 'position').order_by('position', 'id')
     if exclude_id:
         qs = qs.exclude(pk=exclude_id)
     return list(qs)
@@ -211,17 +211,23 @@ def move_task(task, column, position, actor):
         elif not column.is_done:
             task.completed_at = None
 
+    # Renumerar en bloque (una sola consulta por columna, no una por tarea).
+    changed = []
     for i, t in enumerate(siblings):
         if t.pk == task.pk:
             t.position = i
             t.save(update_fields=['column', 'position', 'completed_at', 'updated_at'])
         elif t.position != i:
-            Task.objects.filter(pk=t.pk).update(position=i)
-
+            t.position = i
+            changed.append(t)
     if source.pk != column.pk:
         for i, t in enumerate(_reindex_tasks(source)):
             if t.position != i:
-                Task.objects.filter(pk=t.pk).update(position=i)
+                t.position = i
+                changed.append(t)
+    if changed:
+        Task.objects.bulk_update(changed, ['position'], batch_size=500)
+    if source.pk != column.pk:
         _after_move(task, source, column, actor)
     return task
 

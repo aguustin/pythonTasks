@@ -34,7 +34,7 @@ function sentence(a: Automation, columns: Column[], people: Person[], labels: La
     assign: `asignarla a ${who(a.user)}`,
     set_priority: `ponerle prioridad ${PRIORITY_LABELS[a.priority as Priority]?.toLowerCase() ?? ''}`,
     add_label: `agregarle la etiqueta «${labels.find((l) => l.id === a.label)?.name ?? '?'}»`,
-    set_due: a.days === 0 ? 'que venza ese mismo día' : `que venza en ${a.days} ${a.days === 1 ? 'día' : 'días'}`,
+    set_due: `si no tiene fecha, que venza ${a.days === 0 ? 'ese mismo día' : `en ${a.days} ${a.days === 1 ? 'día' : 'días'}`}`,
   }[a.action]
   return `${when}, ${then}.`
 }

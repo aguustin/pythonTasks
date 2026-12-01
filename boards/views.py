@@ -1,6 +1,7 @@
 from datetime import timedelta
 
-from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Prefetch, Q, Value, When
+from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Prefetch, Q, Subquery, Value, When
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework import generics, mixins, status, viewsets
 from rest_framework.decorators import action
@@ -10,6 +11,7 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.models import User
 from boards import services
 from boards.access import (
     RoleCache,
@@ -86,18 +88,26 @@ def filter_by_team(request, org_pk, boards):
     return boards.filter(team_access__team_id=int(team))
 
 
+def _subcount(qs, key):
+    """COUNT en una subconsulta por tarea (evita multiplicar filas al combinar varias relaciones)."""
+    counted = qs.filter(**{key: OuterRef('pk')}).order_by().values(key).annotate(c=Count('pk')).values('c')[:1]
+    return Coalesce(Subquery(counted, output_field=IntegerField()), Value(0))
+
+
 def tasks_queryset():
     return (
-        Task.objects.select_related('column', 'board', 'created_by', 'parent')
-        .prefetch_related('assignees')
+        # Solo lo que se muestra: crear miles de objetos completos era lo más caro con tableros grandes.
+        Task.objects.select_related('column', 'board', 'created_by')
+        .prefetch_related(Prefetch('assignees', queryset=User.objects.only('id', 'email', 'full_name')))
         .prefetch_related('labels')
-        .prefetch_related('blocked_by')
+        .prefetch_related(Prefetch('blocked_by', queryset=Task.objects.only('id')))
         .annotate(
-            comments_count=Count('comments', distinct=True),
-            checklist_total=Count('checklist', distinct=True),
-            checklist_done=Count('checklist', filter=Q(checklist__done=True), distinct=True),
-            subtasks_total=Count('subtasks', distinct=True),
-            subtasks_done=Count('subtasks', filter=Q(subtasks__column__is_done=True), distinct=True),
+            parent_title=F('parent__title'),
+            comments_count=_subcount(Comment.objects.all(), 'task'),
+            checklist_total=_subcount(ChecklistItem.objects.all(), 'task'),
+            checklist_done=_subcount(ChecklistItem.objects.filter(done=True), 'task'),
+            subtasks_total=_subcount(Task.objects.all(), 'parent'),
+            subtasks_done=_subcount(Task.objects.filter(column__is_done=True), 'parent'),
         )
     )
 
@@ -509,6 +519,9 @@ class BoardTaskListView(BoardScopedMixin, generics.ListCreateAPIView):
         self.require(BoardRole.EDITOR)
         column = serializer.validated_data.pop('column', None) or self.board.columns.order_by('position').first()
         assignees = serializer.validated_data.pop('assignees', [])
+        labels = serializer.validated_data.pop('labels', [])  # muchos a muchos: se asignan después de crear
+        if 'custom' in serializer.validated_data:  # al crear, "null" es simplemente no cargar el valor
+            serializer.validated_data['custom'] = {k: v for k, v in serializer.validated_data['custom'].items() if v is not None}
         task = Task.objects.create(
             board=self.board,
             column=column,
@@ -520,6 +533,7 @@ class BoardTaskListView(BoardScopedMixin, generics.ListCreateAPIView):
             task.completed_at = timezone.now()
             task.save(update_fields=['completed_at'])
         task.assignees.set(assignees)
+        task.labels.set(labels)
         services.log(self.board, self.request.user, Activity.Verb.TASK_CREATED, task=task, title=task.title)
         notify.notify_assigned(task, assignees, self.request.user)
         automations.run(task, self.request.user, AutomationRule.Trigger.TASK_CREATED)

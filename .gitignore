@@ -139,3 +139,6 @@ GitHub.sublime-settings
 .history
 # Django collectstatic
 staticfiles/
+
+# Respaldos locales de la base de desarrollo
+db.sqlite3.respaldo-*

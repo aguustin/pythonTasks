@@ -60,3 +60,16 @@ class AutomationTests(BaseAPITest):
         self.client.delete(f'/api/v1/boards/{self.board}/members/{ana_membership}/')
         task = self.make_task(self.board, title='T')['id']
         self.assertEqual(Task.objects.get(pk=task).assignees.count(), 0)
+
+
+class SetDueKeepsExplicitDatesTests(BaseAPITest):
+    def test_set_due_only_fills_missing_dates(self):
+        owner = self.make_user('owner')
+        org = self.make_org(owner)
+        board = self.make_board(owner, org)['id']
+        self.as_user(owner)
+        self.client.post(f'/api/v1/boards/{board}/automations/', {'trigger': 'task_created', 'action': 'set_due', 'days': 3}, format='json')
+        with_date = self.make_task(board, title='Con fecha', due_date='2030-01-15')
+        without = self.make_task(board, title='Sin fecha')
+        self.assertEqual(with_date['due_date'], '2030-01-15')
+        self.assertIsNotNone(without['due_date'])

@@ -294,7 +294,7 @@ class TaskSerializer(serializers.ModelSerializer):
     subtasks_done = serializers.IntegerField(read_only=True, default=0)
     # Campos personalizados: al escribir se mezclan con los actuales ({id: valor}; null borra).
     custom = serializers.JSONField(required=False)
-    blocked_by = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
+    blocked_by = serializers.SerializerMethodField()
     labels = LabelSerializer(many=True, read_only=True)
     label_ids = serializers.PrimaryKeyRelatedField(
         queryset=Label.objects.all(), many=True, write_only=True, required=False, source='labels'
@@ -330,6 +330,9 @@ class TaskSerializer(serializers.ModelSerializer):
         if start and due and start > due:
             raise serializers.ValidationError({'start_date': 'El inicio no puede ser posterior al vencimiento.'})
         return attrs
+
+    def get_blocked_by(self, task):
+        return [t.pk for t in task.blocked_by.all()]
 
     def _fields(self, board_id):
         cache = self.context.setdefault('custom_fields', {})
@@ -412,7 +415,7 @@ class TaskSummarySerializer(TaskSerializer):
     is_done = serializers.BooleanField(source='column.is_done', read_only=True)
     # Si quien pide puede editar la tarea (editor o más, proyecto no archivado): para ofrecer cambiar la fecha.
     can_edit = serializers.SerializerMethodField()
-    parent_title = serializers.CharField(source='parent.title', read_only=True, default=None)
+    parent_title = serializers.CharField(read_only=True, default=None)  # anotado en tasks_queryset
 
     class Meta(TaskSerializer.Meta):
         fields = TaskSerializer.Meta.fields + ['board_title', 'board_color', 'organization', 'column_name', 'is_done', 'can_edit', 'parent_title']

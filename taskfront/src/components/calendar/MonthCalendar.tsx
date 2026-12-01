@@ -30,7 +30,7 @@ function ChipBody<T extends CalendarTask>({ task, compact, day }: { task: T; com
   )
 }
 
-const chipClass = (done: boolean) => `flex w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-[11.5px] leading-tight hover:bg-surface-2 ${
+const chipClass = (done: boolean) => `flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded px-1.5 py-0.5 text-left text-[11.5px] leading-tight hover:bg-surface-2 ${
   done ? 'text-subtle line-through' : 'text-text'
 }`
 
@@ -205,7 +205,7 @@ export function MonthCalendar<T extends CalendarTask>({ month, week, today, task
                                   {/* "+N más" lleva a la semana de ese día, donde se ven todas. */}
                                   <button type="button" onClick={() => onNavigate(month, mondayOf(day))}
                                     title={items.slice(MAX_PER_DAY).map((t) => t.title).join(', ')}
-                                    className="rounded px-1.5 text-[11px] text-subtle hover:bg-surface-2 hover:text-text">
+                                    className="inline-flex min-h-6 items-center rounded px-1.5 text-[11px] text-subtle hover:bg-surface-2 hover:text-text">
                                     +{items.length - MAX_PER_DAY} más
                                   </button>
                                 </li>

@@ -85,3 +85,18 @@ class DependencyTests(BaseAPITest):
         copy_b = Task.objects.get(board_id=res.data['id'], title='B')
         self.assertEqual([t.title for t in copy_b.blocked_by.all()], ['A'])
         self.assertEqual(copy_b.blocked_by.get().board_id, res.data['id'])
+
+
+class CreateWithLabelsAndFieldsTests(BaseAPITest):
+    """Crear una tarea por la API con etiquetas y campos desde el inicio (antes daba error 500)."""
+
+    def test_create_with_labels_and_custom(self):
+        owner = self.make_user('owner')
+        org = self.make_org(owner)
+        board = self.make_board(owner, org)['id']
+        self.as_user(owner)
+        label = self.client.post(f'/api/v1/boards/{board}/labels/', {'name': 'Lácteos'}, format='json').data
+        field = self.client.post(f'/api/v1/boards/{board}/fields/', {'name': 'Monto', 'kind': 'number'}, format='json').data
+        task = self.make_task(board, title='T', label_ids=[label['id']], custom={str(field['id']): '12,5'})
+        self.assertEqual([lb['id'] for lb in task['labels']], [label['id']])
+        self.assertEqual(task['custom'], {str(field['id']): 12.5})
