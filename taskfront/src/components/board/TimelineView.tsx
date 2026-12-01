@@ -55,8 +55,15 @@ export function TimelineView({ rows, byId, columns, today, color, onOpen, select
     return acc
   }, [])
 
-  const scrollToToday = () => scroller.current?.scrollTo({ left: Math.max(0, x(today) - 240), behavior: 'smooth' })
-  useEffect(() => { scroller.current?.scrollTo({ left: Math.max(0, x(today) - 240) }) }, [zoom]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Hoy queda a un tercio del área de días visible (en el celular la columna de títulos es angosta).
+  const todayLeft = () => {
+    const el = scroller.current
+    if (!el) return 0
+    const titles = el.querySelector<HTMLElement>('[data-timeline-titles]')?.offsetWidth ?? 240
+    return Math.max(0, x(today) - Math.min(240, (el.clientWidth - titles) / 3))
+  }
+  const scrollToToday = () => scroller.current?.scrollTo({ left: todayLeft(), behavior: 'smooth' })
+  useEffect(() => { scroller.current?.scrollTo({ left: todayLeft() }) }, [zoom]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Flechas de dependencia: del final de la que bloquea al inicio de la bloqueada.
   const arrows = dated.flatMap(({ task, span }) => (task.blocked_by ?? []).flatMap((blockerId) => {
@@ -99,9 +106,9 @@ export function TimelineView({ rows, byId, columns, today, color, onOpen, select
 
       {dated.length > 0 && (
         <div ref={scroller} className="relative overflow-x-auto rounded-[var(--radius-md)] border border-border bg-surface" role="region" aria-label="Cronograma del proyecto">
-          <div className="flex" style={{ width: 240 + days * w }}>
+          <div className="flex w-max">
             {/* Títulos (fijos al hacer scroll horizontal) */}
-            <div className="sticky left-0 z-20 w-60 shrink-0 border-r border-border bg-surface">
+            <div data-timeline-titles className="sticky left-0 z-20 w-32 shrink-0 border-r border-border bg-surface sm:w-60">
               <div className="h-12 border-b border-border px-3 pt-6 text-[11px] text-subtle">Tarea</div>
               <ol>
                 {dated.map(({ task, column }) => (

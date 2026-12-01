@@ -43,11 +43,11 @@ export function AuditControls({ people }: { people: { id: number; full_name: str
 
   return (
     <div role="search" aria-label="Filtrar la auditoría" aria-busy={loading} className="mb-4 flex flex-wrap items-center gap-2">
-      <form onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() }) }} className="relative">
+      <form onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() }) }} className="relative w-full sm:w-auto">
         <Search aria-hidden size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-subtle" />
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => { if (q.trim() !== (params.get('q') ?? '')) go({ q: q.trim() }) }}
           placeholder="Buscar persona, proyecto, equipo…" aria-label="Buscar en la auditoría" maxLength={100}
-          className={`${control} w-64 pl-8`} />
+          className={`${control} w-full pl-8 sm:w-64`} />
       </form>
       <label>
         <span className="sr-only">Tipo de evento</span>

@@ -8,6 +8,10 @@ import { useDisclosure } from '@/components/shell/useDisclosure'
 import { addDays, nextMonday } from '@/lib/mywork'
 import { dueLabel } from '@/lib/tasks'
 
+/** "30 nov" (la opción ya dice "Hoy" o "Mañana": a la derecha va la fecha). */
+const shortDate = (iso: string) =>
+  new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`)).replace('.', '')
+
 const item = 'flex w-full items-center justify-between gap-3 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-left text-[13px] text-text hover:bg-surface-2 focus-visible:bg-surface-2 outline-none'
 
 /**
@@ -59,7 +63,7 @@ export function DueMenu({ title, due, done, today, disabled, onChange }: {
           {quick.map((q) => (
             <button key={q.label} type="button" onClick={() => pick(q.value)} className={item} aria-current={q.value === due || undefined}>
               <span className={q.value === due ? 'font-semibold' : ''}>{q.label}</span>
-              <span className="font-mono text-[11px] text-subtle">{dueLabel(q.value, today)}</span>
+              <span className="font-mono text-[11px] text-subtle">{shortDate(q.value)}</span>
             </button>
           ))}
           <form className="mt-1 flex items-center gap-1.5 border-t border-border px-1 pt-2"

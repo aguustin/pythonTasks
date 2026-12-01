@@ -41,7 +41,7 @@ export function CustomFieldsEditor({ fields, values, canEdit, onChange }: {
       const shown = value === undefined ? '' : f.kind === 'number' ? String(value).replace('.', ',') : String(value)
       input = (
         <input id={id} key={shown} defaultValue={shown} inputMode={f.kind === 'number' ? 'decimal' : undefined} maxLength={f.kind === 'text' ? 500 : 20}
-          placeholder={f.kind === 'number' ? '0' : 'Agregar…'}
+          placeholder="Agregar…"
           onBlur={(e) => { const v = e.target.value.trim(); if (v !== shown) set(v || null) }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
