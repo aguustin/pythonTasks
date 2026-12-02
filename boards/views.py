@@ -26,7 +26,7 @@ from boards.access import (
 from boards.filters import filter_tasks
 from notifications import services as notify
 from boards.models import (
-    Activity, AutomationRule, Board, BoardMember, BoardRole, BoardTeam, ChecklistItem, Column, Comment, CustomField, Label, Priority, ProjectFavorite, Task,
+    Activity, Attachment, AutomationRule, Board, BoardMember, BoardRole, BoardTeam, Category, ChecklistItem, Column, Comment, CustomField, Label, Priority, ProjectFavorite, Task,
 )
 from boards import automations
 from boards.custom_fields import drop_custom_values
@@ -34,6 +34,7 @@ from boards.serializers import (
     AccessPreviewSerializer,
     ActivitySerializer,
     AutomationRuleSerializer,
+    CategorySerializer,
     BoardDetailSerializer,
     BoardMemberSerializer,
     BoardSerializer,
@@ -108,6 +109,7 @@ def tasks_queryset():
             checklist_done=_subcount(ChecklistItem.objects.filter(done=True), 'task'),
             subtasks_total=_subcount(Task.objects.all(), 'parent'),
             subtasks_done=_subcount(Task.objects.filter(column__is_done=True), 'parent'),
+            attachments_count=_subcount(Attachment.objects.all(), 'task'),
         )
     )
 
@@ -459,6 +461,35 @@ class AutomationViewSet(BoardScopedMixin, viewsets.ModelViewSet):
         if AutomationRule.objects.filter(board=self.board).count() >= AutomationRule.MAX_PER_BOARD:
             raise ValidationError(f'Un proyecto puede tener hasta {AutomationRule.MAX_PER_BOARD} automatizaciones.')
         serializer.save(board=self.board, created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        self.require(BoardRole.ADMIN)
+        require_writable(self.board)
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        self.require(BoardRole.ADMIN)
+        require_writable(self.board)
+        instance.delete()
+
+
+class CategoryViewSet(BoardScopedMixin, viewsets.ModelViewSet):
+    """Categorías del proyecto: ver (lector); crear, editar y borrar (líder). Borrar deja las tareas sin categoría."""
+
+    serializer_class = CategorySerializer
+    pagination_class = None
+    http_method_names = ['get', 'post', 'patch', 'delete']
+
+    def get_queryset(self):
+        return Category.objects.filter(board=self.board)
+
+    def perform_create(self, serializer):
+        self.require(BoardRole.ADMIN)
+        require_writable(self.board)
+        count = Category.objects.filter(board=self.board).count()
+        if count >= Category.MAX_PER_BOARD:
+            raise ValidationError(f'Un proyecto puede tener hasta {Category.MAX_PER_BOARD} categorías.')
+        serializer.save(board=self.board, position=count)
 
     def perform_update(self, serializer):
         self.require(BoardRole.ADMIN)
@@ -919,4 +950,11 @@ class OrganizationActivityView(generics.ListAPIView):
         org_pk = self.kwargs['org_pk']
         require_membership(self.request.user, org_pk)
         boards = filter_by_team(self.request, org_pk, visible_boards(self.request.user).filter(organization_id=org_pk))
-        return Activity.objects.filter(board__in=boards).select_related('actor', 'board')
+        params = self.request.query_params
+        board, actor = params.get('board', ''), params.get('actor', '')
+        if board.isdigit():
+            boards = boards.filter(pk=int(board))  # solo si lo ve: si no, queda vacío
+        qs = Activity.objects.filter(board__in=boards).select_related('actor', 'board')
+        if actor.isdigit():
+            qs = qs.filter(actor_id=int(actor))
+        return qs

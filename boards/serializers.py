@@ -5,7 +5,7 @@ from accounts.models import User
 from accounts.serializers import UserPublicSerializer
 from boards.access import RoleCache, board_role, has_role
 from boards.custom_fields import clean_custom_value, visible_custom
-from boards.models import Activity, AutomationRule, Board, BoardMember, BoardRole, BoardTeam, ChecklistItem, Column, Comment, CustomField, Label, Priority, Task
+from boards.models import Activity, AutomationRule, Board, BoardMember, BoardRole, BoardTeam, Category, ChecklistItem, Column, Comment, CustomField, Label, Priority, Task
 from workspaces.models import Membership, Team
 
 
@@ -267,6 +267,24 @@ class CustomFieldSerializer(serializers.ModelSerializer):
         return attrs
 
 
+class CategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Category
+        fields = ['id', 'name', 'color', 'position']
+        read_only_fields = ['id', 'position']
+
+    def validate_name(self, value):
+        value = ' '.join(value.split())
+        if not value:
+            raise serializers.ValidationError('Poné un nombre para la categoría.')
+        clash = Category.objects.filter(board=self.context['board'], name__iexact=value)
+        if self.instance:
+            clash = clash.exclude(pk=self.instance.pk)
+        if clash.exists():
+            raise serializers.ValidationError('Ya hay una categoría con ese nombre en el proyecto.')
+        return value
+
+
 class ChecklistItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = ChecklistItem
@@ -292,9 +310,11 @@ class TaskSerializer(serializers.ModelSerializer):
     checklist_done = serializers.IntegerField(read_only=True, default=0)
     subtasks_total = serializers.IntegerField(read_only=True, default=0)
     subtasks_done = serializers.IntegerField(read_only=True, default=0)
+    attachments_count = serializers.IntegerField(read_only=True, default=0)
     # Campos personalizados: al escribir se mezclan con los actuales ({id: valor}; null borra).
     custom = serializers.JSONField(required=False)
     blocked_by = serializers.SerializerMethodField()
+    category = serializers.PrimaryKeyRelatedField(queryset=Category.objects.all(), required=False, allow_null=True)
     labels = LabelSerializer(many=True, read_only=True)
     label_ids = serializers.PrimaryKeyRelatedField(
         queryset=Label.objects.all(), many=True, write_only=True, required=False, source='labels'
@@ -307,7 +327,7 @@ class TaskSerializer(serializers.ModelSerializer):
             'assignees', 'assignee_ids', 'position', 'created_by', 'repeat',
             'created_at', 'updated_at', 'completed_at', 'comments_count',
             'checklist_total', 'checklist_done', 'labels', 'label_ids',
-            'parent', 'subtasks_total', 'subtasks_done', 'custom', 'blocked_by',
+            'parent', 'subtasks_total', 'subtasks_done', 'custom', 'blocked_by', 'category', 'attachments_count',
         ]
         read_only_fields = ['id', 'board', 'position', 'created_by', 'created_at', 'updated_at', 'completed_at', 'parent']
 
@@ -377,6 +397,11 @@ class TaskSerializer(serializers.ModelSerializer):
         data = super().to_representation(instance)
         data['custom'] = visible_custom(instance.custom, self._fields(instance.board_id))
         return data
+
+    def validate_category(self, category):
+        if category is not None and category.board_id != self.context['board'].pk:
+            raise serializers.ValidationError('La categoría no pertenece a este proyecto.')
+        return category
 
     def validate_label_ids(self, labels):
         board = self.context['board']

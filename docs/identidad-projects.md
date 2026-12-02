@@ -207,7 +207,17 @@ Se usan las categorías comunes del sistema (`StatusBadge`), salvo "Confirmado":
 El nombre de la columna se muestra tal cual lo definió el equipo.
 
 ### Responsables
-Avatares con iniciales sobre fondo neutro (`--surface-2`). No se colorean por persona con el azul de producto.
+Avatares con iniciales y un **color fijo por persona** (decisión del 2026-12-02, reemplaza al fondo neutro): el mismo
+nombre da siempre el mismo tono, para distinguir a cada persona de un vistazo. Los tonos son suaves (fondo 100, texto
+800 en claro; fondo al 20 % y texto 200 en oscuro, contraste ≥ 4,5:1) y **nunca usan el azul de producto**. Si no se
+sabe quién es (persona eliminada), el avatar queda neutro (`--surface-2`). El nombre siempre está disponible en texto
+(lista de responsables, panel, lectores de pantalla): el color ayuda, no identifica solo.
+
+### Categorías de tareas
+Opcionales, por proyecto (decisión del 2026-12-02). Excepción explícita a "el color nunca va de fondo": una tarjeta con
+categoría lleva una **franja** de 4 px a la izquierda, un **fondo muy suave** del mismo tono (50 en claro, 7–8 % en
+oscuro, sin cambiar el color del texto) y **siempre el nombre** de la categoría como chip, para que el color nunca sea el
+único identificador. Usa la paleta de etiquetas (8 colores).
 
 ---
 

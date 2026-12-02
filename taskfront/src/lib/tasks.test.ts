@@ -88,7 +88,7 @@ test('filtros: vencimiento con la semántica de la API', () => {
 test('filtros: lectura y escritura en la URL', () => {
   const p = new URLSearchParams('tarea=5&responsable=x&prioridad=urgent&vence=week&mias=1&q=pan')
   const f = parseFilters(p)
-  assert.deepEqual(f, { q: 'pan', assignee: '', priority: 'urgent', due: 'week', label: '', field: '', mine: true })
+  assert.deepEqual(f, { q: 'pan', assignee: '', priority: 'urgent', due: 'week', label: '', field: '', category: '', mine: true })
   assert.equal(activeFilters(f), 4)
   assert.equal(writeFilters(p, EMPTY_FILTERS).toString(), 'tarea=5')
   assert.equal(parseFilters(new URLSearchParams('campo=3:a1b2')).field, '3:a1b2')
@@ -110,4 +110,13 @@ test('las subtareas no son tarjetas del tablero', () => {
     ({ id, column, position: id, parent, board: 1, title: '', description: '', priority: 'medium', due_date: null, assignees: [], completed_at: null, comments_count: 0 }) as const
   const groups = groupByColumn([{ id: 1 }, { id: 2 }] as never, [t(1, 1), t(2, 1, 1), t(3, 2)] as never)
   assert.deepEqual(groups, { 1: [1], 2: [3] })
+})
+
+test('filtro por categoría', () => {
+  const ctx = { userId: 1, today: '2026-12-02', done: false }
+  const task = (category: number | null) => ({ id: 1, title: 'x', description: '', assignees: [], priority: 'medium', due_date: null, category }) as never
+  assert.equal(matchesFilters(task(3), { ...EMPTY_FILTERS, category: '3' }, ctx), true)
+  assert.equal(matchesFilters(task(4), { ...EMPTY_FILTERS, category: '3' }, ctx), false)
+  assert.equal(matchesFilters(task(null), { ...EMPTY_FILTERS, category: 'none' }, ctx), true)
+  assert.equal(matchesFilters(task(3), { ...EMPTY_FILTERS, category: 'none' }, ctx), false)
 })

@@ -28,10 +28,12 @@ const typing = (el: Element | null) =>
  * Ctrl/⌘ K abre la búsqueda global desde cualquier lugar.
  * En el tablero, además: M mover la tarea enfocada o abierta. Esc cierra lo que esté abierto.
  */
-export function AppShell({ user, organizations, activeOrgId, projects, moreProjects, writableProjects, initialUnread, children }: {
+export function AppShell({ user, meId, organizations, activeOrgId, projects, moreProjects, writableProjects, initialUnread, children }: {
   /** Avisos sin leer al cargar; después se actualiza cada minuto y al cambiar de página. */
   initialUnread: number
   user: { full_name: string; email: string }
+  /** id de quien usa la app (responsable por defecto al crear una tarea). */
+  meId: number
   /** Proyectos donde la persona puede crear tareas (para "+ Nueva tarea"). */
   writableProjects: WritableProject[]
   organizations: { id: number; name: string; my_role: OrgRole }[]
@@ -147,7 +149,7 @@ export function AppShell({ user, organizations, activeOrgId, projects, moreProje
         <BottomBar pathname={pathname} unread={unread} onNewTask={() => setNewTask(true)} onMenu={() => setDrawer(true)} />
         <CommandPalette open={search} onClose={() => setSearch(false)} onNewTask={() => setNewTask(true)} />
         {newTask && (
-          <NewTaskDialog open onClose={() => setNewTask(false)} projects={writableProjects} defaultProjectId={currentProject} />
+          <NewTaskDialog open onClose={() => setNewTask(false)} projects={writableProjects} defaultProjectId={currentProject} meId={meId} />
         )}
       </div>
     </ToastProvider>

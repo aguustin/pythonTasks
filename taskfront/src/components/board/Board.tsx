@@ -30,7 +30,7 @@ import type { ActionResult } from '@/lib/forms'
 import type { BoardRole } from '@/lib/projects'
 import {
   activeFilters, canEditTasks, canMoveTask, groupByColumn, locate, matchesFilters, moveInGroups, parseFilters, writeFilters,
-  type BoardFilters, type ChecklistItem, type Column, type Comment, type Label, type Person, type PersonWithRole, type Task,
+  type Attachment, type BoardFilters, type Category, type ChecklistItem, type Column, type Comment, type Label, type Person, type PersonWithRole, type Task,
 } from '@/lib/tasks'
 
 import { MonthCalendar } from '@/components/calendar/MonthCalendar'
@@ -66,7 +66,7 @@ const attempt = <T,>(fn: () => Promise<ActionResult<T>>): Promise<ActionResult<T
  *   avance del proyecto, columnas y menú lateral).
  * - Los filtros solo ocultan tarjetas: el orden se calcula siempre sobre la columna completa.
  */
-export function Board({ projectId, columns, tasks, role, me, archived, today, people, detail, labels: serverLabels, view = 'board', projectColor = '', fields = NO_FIELDS }: {
+export function Board({ projectId, columns, tasks, role, me, archived, today, people, detail, labels: serverLabels, view = 'board', projectColor = '', fields = NO_FIELDS, categories = NO_CATEGORIES }: {
   projectId: number
   columns: Column[]
   tasks: Task[]
@@ -75,10 +75,12 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
   archived: boolean
   /** Campos personalizados del proyecto. */
   fields?: CustomField[]
+  /** Categorías del proyecto (opcionales). */
+  categories?: Category[]
   today: string
   people: PersonWithRole[]
   /** Comentarios e historial de la tarea abierta en la URL (?tarea=), si existe en este proyecto. */
-  detail: { taskId: number; comments: Comment[]; history: Activity[]; following: boolean; checklist: ChecklistItem[] } | null
+  detail: { taskId: number; comments: Comment[]; history: Activity[]; following: boolean; checklist: ChecklistItem[]; attachments: Attachment[] } | null
   /** Etiquetas del proyecto. */
   labels: Label[]
   /** Tablero (por defecto), Lista o Calendario: mismas tareas, filtros y panel. */
@@ -302,6 +304,13 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
   }, [projectId, labels, toast])
 
   // Checklist: actualiza el "2/5" de la tarjeta sin recargar el tablero.
+  const setAttachmentsCount = useCallback((taskId: number, count: number) => {
+    setPatched((all) => {
+      const base = all[taskId] ?? byIdRef.current.get(taskId)
+      return base ? { ...all, [taskId]: { ...base, attachments_count: count } } : all
+    })
+  }, [])
+
   const setChecklistCounts = useCallback((taskId: number, total: number, done: number) => {
     setPatched((all) => {
       const base = all[taskId] ?? byIdRef.current.get(taskId)
@@ -512,6 +521,7 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
     ? [...byId.values()].filter((t) => t.parent === openTaskData.id).sort((a, b) => a.position - b.position || a.id - b.id)
     : NO_TASKS
   // Tarjetas del tablero (sin subtareas) y las que esperan a otra sin terminar.
+  const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories])
   const boardCards = useMemo(() => [...byId.values()].filter((t) => !t.parent), [byId])
   const blockedIds = useMemo(() => new Set(boardCards
     .filter((t) => (t.blocked_by ?? []).some((b) => { const bt = byId.get(b); return bt && !isDoneColumn(columnOf.get(b) ?? bt.column) }))
@@ -521,7 +531,7 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
 
   return (
     <>
-      <BoardToolbar filters={filters} onChange={setFilters} people={people} labels={labels} fields={fields} visible={visibleCount} total={total} />
+      <BoardToolbar filters={filters} onChange={setFilters} people={people} labels={labels} fields={fields} categories={categories} visible={visibleCount} total={total} />
       {view === 'board' ? (
         <DndContext
           sensors={sensors}
@@ -567,7 +577,7 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
                       const task = byId.get(id)
                       if (!task) return null
                       return (
-                        <TaskCard key={id} task={task} done={column.is_done} today={today} canMove={movable(task)} blocked={blockedIds.has(id)}
+                        <TaskCard key={id} task={task} done={column.is_done} today={today} canMove={movable(task)} blocked={blockedIds.has(id)} category={task.category ? categoryById.get(task.category) ?? null : null}
                           columns={columns} currentColumn={column.id} onMoveTo={stableMoveTo}
                           href={taskHref(id)} selected={openId === id} onOpen={stableOpen} />
                       )
@@ -583,7 +593,7 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
           <DragOverlay dropAnimation={{ duration: 160, easing: 'ease-out' }}>
             {activeTask ? (
               <div className="w-[272px] rotate-[1.5deg] cursor-grabbing rounded-[var(--radius-md)] border border-accent bg-surface px-3 py-2.5 shadow-[var(--shadow-pop)]">
-                <CardBody task={activeTask} done={Boolean(activeDone)} today={today} />
+                <CardBody task={activeTask} done={Boolean(activeDone)} today={today} category={activeTask.category ? categoryById.get(activeTask.category) ?? null : null} />
               </div>
             ) : null}
           </DragOverlay>
@@ -598,7 +608,7 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
             rescheduleTask(t.id, dates)
           } : null} />
       ) : view === 'list' ? (
-        <TaskListView tasks={visibleRows} columns={columns} today={today} onOpen={stableOpen} selectedId={openId} fields={fields} />
+        <TaskListView tasks={visibleRows} columns={columns} today={today} onOpen={stableOpen} selectedId={openId} fields={fields} categories={categories} />
       ) : (
         <MonthCalendar month={month} week={week} today={today} onNavigate={setPeriod} onOpen={(t) => stableOpen(t.id)}
           tasks={calendarTasks.filter((t) => t.start_date || t.due_date)}
@@ -608,7 +618,7 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
 
       {openId !== null && (
         <TaskPanel projectId={projectId} task={openTaskData} labels={labels} onCreateLabel={addLabel}
-          onChecklistCounts={(total, done) => setChecklistCounts(openId, total, done)} missing={!openTaskData && (localOpen === undefined || detailMissing === openId)}
+          onChecklistCounts={(total, done) => setChecklistCounts(openId, total, done)} onAttachmentsCount={(n) => setAttachmentsCount(openId, n)} missing={!openTaskData && (localOpen === undefined || detailMissing === openId)}
           detail={openDetail} columns={columns} currentColumn={openColumn} people={people} me={me} role={role}
           canEdit={canAdd} canMove={openTaskData ? movable(openTaskData) : false} archived={archived} today={today}
           onClose={closeTask}
@@ -625,7 +635,7 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
           }}
           parentTask={openParent} subtasks={openSubtasks}
           canToggleSubtask={(t) => movable(t)} onToggleSubtask={toggleSubtask}
-          onCreateSubtask={(title) => createSubtask(openId, title)} onOpenTask={stableOpen} fields={fields}
+          onCreateSubtask={(title) => createSubtask(openId, title)} onOpenTask={stableOpen} fields={fields} categories={categories}
           boardTasks={boardCards} isTaskDone={(t) => isDoneColumn(t.column)}
           onAddDependency={(blocker) => setDependency(openId, blocker, true)}
           onRemoveDependency={(blocker) => setDependency(openId, blocker, false)} />
@@ -672,3 +682,4 @@ function BoardColumn({ column, count, hidden, header, footer, children }: {
 
 const NO_TASKS: Task[] = []
 const NO_FIELDS: CustomField[] = []
+const NO_CATEGORIES: Category[] = []

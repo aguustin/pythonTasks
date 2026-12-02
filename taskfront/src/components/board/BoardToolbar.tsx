@@ -5,7 +5,7 @@ import { ChevronDown, Search, UserRound, X } from 'lucide-react'
 
 import {
   activeFilters, DUE_FILTER_LABELS, EMPTY_FILTERS, PRIORITY_LABELS,
-  type BoardFilters, type DueFilter, type Label, type PersonWithRole, type Priority,
+  type BoardFilters, type Category, type DueFilter, type Label, type PersonWithRole, type Priority,
 } from '@/lib/tasks'
 
 const select = 'h-8 appearance-none rounded-[var(--radius-sm)] border bg-surface pl-2.5 pr-7 text-[13px] outline-none hover:border-border-strong focus-visible:border-focus'
@@ -24,12 +24,13 @@ function FilterSelect({ label, value, onChange, children }: { label: string; val
 }
 
 /** Filtros del tablero (S4). Viven en la URL para poder compartir la vista filtrada. */
-export function BoardToolbar({ filters, onChange, people, labels, fields = [], visible, total }: {
+export function BoardToolbar({ filters, onChange, people, labels, fields = [], categories = [], visible, total }: {
   filters: BoardFilters
   onChange: (f: BoardFilters) => void
   people: PersonWithRole[]
   labels: Label[]
   fields?: CustomField[]
+  categories?: Category[]
   visible: number
   total: number
 }) {
@@ -62,6 +63,13 @@ export function BoardToolbar({ filters, onChange, people, labels, fields = [], v
         <option value="">Prioridad: todas</option>
         {(['urgent', 'high', 'medium', 'low'] as Priority[]).map((p) => <option key={p} value={p}>{PRIORITY_LABELS[p]}</option>)}
       </FilterSelect>
+      {categories.length > 0 && (
+        <FilterSelect label="Categoría" value={filters.category} onChange={(v) => set('category', v)}>
+          <option value="">Categoría: todas</option>
+          {categories.map((c) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+          <option value="none">Sin categoría</option>
+        </FilterSelect>
+      )}
       {labels.length > 0 && (
         <FilterSelect label="Etiqueta" value={filters.label} onChange={(v) => set('label', v)}>
           <option value="">Etiqueta: todas</option>

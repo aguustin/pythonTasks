@@ -20,6 +20,7 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
   return (
     <AppShell
       user={{ full_name: user.full_name, email: user.email }}
+      meId={user.id}
       organizations={organizations.map(({ id, name, my_role }) => ({ id, name, my_role }))}
       activeOrgId={active.id}
       projects={projects.slice(0, SIDEBAR_PROJECTS).map(({ id, title, color, tasks_done, tasks_total, is_favorite }) => ({ id, title, color, tasks_done, tasks_total, is_favorite }))}

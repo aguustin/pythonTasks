@@ -2,6 +2,7 @@ from django.urls import path
 from rest_framework.routers import SimpleRouter
 
 from boards import views
+from boards.attachments import AttachmentView, TaskAttachmentsView
 from boards.reports import ReportCompletedView, ReportView
 from boards.search import SearchView
 
@@ -19,6 +20,8 @@ labels_list = views.LabelViewSet.as_view({'get': 'list', 'post': 'create'})
 teams_list = views.BoardTeamViewSet.as_view({'get': 'list', 'post': 'create'})
 teams_detail = views.BoardTeamViewSet.as_view({'patch': 'partial_update', 'delete': 'destroy'})
 labels_detail = views.LabelViewSet.as_view({'patch': 'partial_update', 'delete': 'destroy'})
+categories_list = views.CategoryViewSet.as_view({'get': 'list', 'post': 'create'})
+categories_detail = views.CategoryViewSet.as_view({'patch': 'partial_update', 'delete': 'destroy'})
 fields_list = views.CustomFieldViewSet.as_view({'get': 'list', 'post': 'create'})
 automations_list = views.AutomationViewSet.as_view({'get': 'list', 'post': 'create'})
 automations_detail = views.AutomationViewSet.as_view({'patch': 'partial_update', 'delete': 'destroy'})
@@ -37,11 +40,16 @@ urlpatterns = router.urls + [
     path('boards/<int:board_pk>/teams/<int:pk>/', teams_detail, name='board-team-detail'),
     path('boards/<int:board_pk>/labels/', labels_list, name='board-labels'),
     path('boards/<int:board_pk>/labels/<int:pk>/', labels_detail, name='board-label-detail'),
+    path('boards/<int:board_pk>/categories/', categories_list, name='board-categories'),
+    path('boards/<int:board_pk>/categories/<int:pk>/', categories_detail, name='board-category-detail'),
     path('boards/<int:board_pk>/fields/', fields_list, name='board-fields'),
     path('boards/<int:board_pk>/automations/', automations_list, name='board-automations'),
     path('boards/<int:board_pk>/automations/<int:pk>/', automations_detail, name='board-automation-detail'),
     path('boards/<int:board_pk>/fields/<int:pk>/', fields_detail, name='board-field-detail'),
     path('tasks/<int:task_pk>/checklist/', views.TaskChecklistView.as_view(), name='task-checklist'),
+    path('tasks/<int:task_pk>/attachments/', TaskAttachmentsView.as_view(), name='task-attachments'),
+    path('attachments/<int:pk>/', AttachmentView.as_view(), name='attachment-detail'),
+    path('attachments/<int:pk>/download/', AttachmentView.as_view(), name='attachment-download'),
     path('tasks/<int:task_pk>/comments/', views.TaskCommentListView.as_view(), name='task-comments'),
     path('my-tasks/', views.MyTasksView.as_view(), name='my-tasks'),
     path('search/', SearchView.as_view(), name='search'),

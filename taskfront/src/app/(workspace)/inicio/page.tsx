@@ -148,7 +148,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                   </ul>
                 )}
               </Card>
-              <Card title="Actividad reciente" flush>
+              <Card title="Actividad reciente" flush
+                aside={<Link href="/actividad" className="shrink-0 text-[13px] font-semibold text-accent-text hover:underline">Ver toda</Link>}>
                 {activity.length === 0 ? (
                   <p className="px-5 py-6 text-[13px] text-muted">Todavía no hay actividad.</p>
                 ) : (

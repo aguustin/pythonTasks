@@ -4,12 +4,12 @@ import { useSortable } from '@dnd-kit/sortable'
 import Link from 'next/link'
 import { memo } from 'react'
 import { CSS } from '@dnd-kit/utilities'
-import { ChevronDown, ChevronsUp, ChevronUp, GripVertical, ListChecks, ListTree, Lock, MessageSquare, MoveRight, Repeat2 } from 'lucide-react'
+import { ChevronDown, ChevronsUp, ChevronUp, GripVertical, ListChecks, ListTree, Lock, MessageSquare, MoveRight, Paperclip, Repeat2 } from 'lucide-react'
 
 import { ActionMenu } from '@/components/ui/ActionMenu'
 import { LabelChip } from './Labels'
 import { Avatar } from '@/components/ui/Badges'
-import { dueLabel, dueState, PRIORITY_LABELS, REPEAT_LABELS, type Column, type Priority, type Task } from '@/lib/tasks'
+import { dueLabel, dueState, PRIORITY_LABELS, REPEAT_LABELS, type Column, type Priority, type Task, CATEGORY_TINT, LABEL_COLORS, type Category } from '@/lib/tasks'
 
 /** Prioridad con ícono + texto; "Media" es la normal y no se muestra (identidad §6). */
 const PRIORITY_STYLE: Record<Exclude<Priority, 'medium'>, { icon: typeof ChevronUp; cls: string }> = {
@@ -48,7 +48,7 @@ export function DueTag({ due, done, today }: { due: string | null; done: boolean
 }
 
 /** Datos de la tarjeta debajo del título; nada si la tarea no tiene ninguno. */
-export function CardMeta({ task, done, today, blocked = false }: { task: Task; done: boolean; today: string; blocked?: boolean }) {
+export function CardMeta({ task, done, today, blocked = false, category = null }: { task: Task; done: boolean; today: string; blocked?: boolean; category?: Category | null }) {
   const repeats = Boolean(task.repeat && task.repeat !== 'none')
   const checklist = task.checklist_total ?? 0
   const checked = task.checklist_done ?? 0
@@ -56,12 +56,17 @@ export function CardMeta({ task, done, today, blocked = false }: { task: Task; d
   const subtasks = task.subtasks_total ?? 0
   const subDone = task.subtasks_done ?? 0
   const hasMeta = task.priority !== 'medium' || task.due_date || task.comments_count > 0 || task.assignees.length > 0 || repeats
-    || checklist > 0 || labels.length > 0 || subtasks > 0 || blocked
+    || checklist > 0 || labels.length > 0 || subtasks > 0 || blocked || Boolean(category) || (task.attachments_count ?? 0) > 0
   if (!hasMeta) return null
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-      {labels.length > 0 && (
+      {(labels.length > 0 || category) && (
         <span className="flex basis-full flex-wrap gap-1">
+          {category && (
+            <span className={`rounded px-1.5 py-px text-[10.5px] font-semibold ${LABEL_COLORS[category.color].chip}`}>
+              <span className="sr-only">Categoría: </span>{category.name}
+            </span>
+          )}
           {labels.slice(0, 4).map((l) => <LabelChip key={l.id} label={l} />)}
           {labels.length > 4 && <span className="font-mono text-[10.5px] text-subtle">+{labels.length - 4}</span>}
         </span>
@@ -92,6 +97,12 @@ export function CardMeta({ task, done, today, blocked = false }: { task: Task; d
           <span className="sr-only">ítems del checklist</span>
         </span>
       )}
+      {(task.attachments_count ?? 0) > 0 && (
+        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-subtle" title={`${task.attachments_count} adjuntos`}>
+          <Paperclip aria-hidden size={12} strokeWidth={1.75} /> {task.attachments_count}
+          <span className="sr-only">adjuntos</span>
+        </span>
+      )}
       {task.comments_count > 0 && (
         <span className="inline-flex items-center gap-1 font-mono text-[11px] text-subtle" title={`${task.comments_count} comentarios`}>
           <MessageSquare aria-hidden size={12} strokeWidth={1.75} /> {task.comments_count}
@@ -101,7 +112,7 @@ export function CardMeta({ task, done, today, blocked = false }: { task: Task; d
       {task.assignees.length > 0 && (
         <span className="ml-auto flex items-center" aria-label={`Responsables: ${task.assignees.map((a) => a.full_name).join(', ')}`}>
           {task.assignees.slice(0, 3).map((a, i) => (
-            <span key={a.id} title={a.full_name} className={`rounded-full ring-2 ring-surface ${i ? '-ml-1' : ''}`}><Avatar name={a.full_name} size={22} /></span>
+            <span key={a.id} title={a.full_name} className={`rounded-full ${i ? 'ml-0.5' : ''}`}><Avatar name={a.full_name} size={22} /></span>
           ))}
           {task.assignees.length > 3 && <span className="ml-1 font-mono text-[11px] text-subtle">+{task.assignees.length - 3}</span>}
         </span>
@@ -111,11 +122,11 @@ export function CardMeta({ task, done, today, blocked = false }: { task: Task; d
 }
 
 /** Contenido de la tarjeta que se ve mientras se arrastra. */
-export function CardBody({ task, done, today }: { task: Task; done: boolean; today: string }) {
+export function CardBody({ task, done, today, category = null }: { task: Task; done: boolean; today: string; category?: Category | null }) {
   return (
     <>
       <p className={`text-[13px] leading-snug ${done ? 'text-muted' : 'text-text'}`}>{task.title}</p>
-      <CardMeta task={task} done={done} today={today} />
+      <CardMeta task={task} done={done} today={today} category={category} />
     </>
   )
 }
@@ -160,8 +171,10 @@ const MemoMeta = memo(CardMeta)
  * Rendimiento: durante un arrastre dnd-kit vuelve a renderizar todas las tarjetas; por eso acá
  * solo queda lo que cambia (posición, asa) y el contenido va en partes memorizadas.
  */
-export const TaskCard = memo(function TaskCard({ task, done, today, canMove, columns, currentColumn, onMoveTo, href, selected, onOpen, blocked = false }: {
+export const TaskCard = memo(function TaskCard({ task, done, today, canMove, columns, currentColumn, onMoveTo, href, selected, onOpen, blocked = false, category = null }: {
   task: Task
+  /** Categoría: franja y fondo suave del color, más su nombre (el color nunca va solo). */
+  category?: Category | null
   /** Tiene alguna dependencia sin terminar. */
   blocked?: boolean
   done: boolean
@@ -190,10 +203,11 @@ export const TaskCard = memo(function TaskCard({ task, done, today, canMove, col
       style={{ transform: CSS.Transform.toString(transform), transition }}
       {...pointer}
       data-task-id={task.id}
-      className={`group relative rounded-[var(--radius-md)] border bg-surface px-3 py-2.5 ${
+      className={`group relative overflow-hidden rounded-[var(--radius-md)] border px-3 py-2.5 ${category ? CATEGORY_TINT[category.color] : 'bg-surface'} ${
         canMove ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
       } ${selected ? 'border-accent shadow-[0_0_0_1px_var(--color-accent)]' : 'border-border'} ${isDragging ? 'opacity-40' : 'hover:border-border-strong'}`}
     >
+      {category && <span aria-hidden className={`absolute inset-y-0 left-0 w-1 ${LABEL_COLORS[category.color].dot}`} />}
       <div className="flex items-start gap-1">
         <CardTitle taskId={task.id} title={task.title} href={href} selected={selected} done={done} onOpen={onOpen} />
         {canMove && (
@@ -207,7 +221,7 @@ export const TaskCard = memo(function TaskCard({ task, done, today, canMove, col
           </div>
         )}
       </div>
-      <MemoMeta task={task} done={done} today={today} blocked={blocked} />
+      <MemoMeta task={task} done={done} today={today} blocked={blocked} category={category} />
     </li>
   )
 })

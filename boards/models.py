@@ -199,6 +199,8 @@ class Task(models.Model):
     # Subtarea (un solo nivel). No es una tarjeta del tablero: se ve dentro de su tarea madre.
     # Su `position` es el orden dentro de la madre, no dentro de la columna.
     parent = models.ForeignKey('self', on_delete=models.CASCADE, null=True, blank=True, related_name='subtasks')
+    # Categoría del proyecto (opcional). Si se borra la categoría, la tarea queda sin categoría.
+    category = models.ForeignKey('Category', on_delete=models.SET_NULL, null=True, blank=True, related_name='tasks')
     # Valores de los campos personalizados del proyecto: {"<id del campo>": valor}.
     custom = models.JSONField(default=dict, blank=True)
     # Dependencias (cronograma): esta tarea no debería empezar hasta que terminen estas.
@@ -216,6 +218,27 @@ class Task(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class Category(models.Model):
+    """
+    Categoría del proyecto (opcional): agrupa tareas con un color. Una tarea tiene a lo sumo una.
+    La tarjeta muestra una franja, un fondo suave del color y el nombre (el color nunca va solo).
+    """
+
+    MAX_PER_BOARD = 12
+
+    board = models.ForeignKey(Board, on_delete=models.CASCADE, related_name='categories')
+    name = models.CharField('nombre', max_length=30)
+    color = models.CharField(max_length=10, choices=Label.Color.choices, default=Label.Color.BLUE)
+    position = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['position', 'id']
+        constraints = [models.UniqueConstraint(fields=['board', 'name'], name='category_unique_name_per_board')]
+
+    def __str__(self):
+        return self.name
 
 
 class CustomField(models.Model):
@@ -288,6 +311,39 @@ class AutomationRule(models.Model):
         ordering = ['id']
 
 
+def attachment_storage():
+    """Cloudinary "raw" (cualquier tipo de archivo) si está configurado; si no, el almacenamiento por defecto."""
+    from django.conf import settings
+    from django.core.files.storage import default_storage
+
+    if getattr(settings, 'CLOUDINARY_ENABLED', False):
+        from cloudinary_storage.storage import RawMediaCloudinaryStorage
+        return RawMediaCloudinaryStorage()
+    return default_storage
+
+
+class Attachment(models.Model):
+    """Archivo adjunto a una tarea (privado: se descarga verificando el acceso, ver boards.attachments)."""
+
+    class Kind(models.TextChoices):
+        IMAGE = 'image', 'Imagen'
+        PDF = 'pdf', 'PDF'
+        DOCUMENT = 'document', 'Documento'
+        TEXT = 'text', 'Texto'
+
+    task = models.ForeignKey('Task', on_delete=models.CASCADE, related_name='attachments')
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    file = models.FileField(upload_to='attachments/%Y/%m/', storage=attachment_storage, max_length=255)
+    name = models.CharField('nombre', max_length=150)  # nombre original, solo para mostrar
+    size = models.PositiveIntegerField()
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    content_type = models.CharField(max_length=120)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+
 class ChecklistItem(models.Model):
     """Ítem simple de una tarea (cubre la mayoría de las "subtareas" sin jerarquías)."""
 
@@ -339,6 +395,8 @@ class Activity(models.Model):
         TASK_MOVED = 'task_moved', 'Movió una tarea'
         TASK_DELETED = 'task_deleted', 'Eliminó una tarea'
         COMMENT_ADDED = 'comment_added', 'Comentó una tarea'
+        ATTACHMENT_ADDED = 'attachment_added', 'Adjuntó un archivo'
+        ATTACHMENT_REMOVED = 'attachment_removed', 'Quitó un adjunto'
 
     board = models.ForeignKey(Board, on_delete=models.CASCADE, related_name='activity')
     task = models.ForeignKey(Task, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')

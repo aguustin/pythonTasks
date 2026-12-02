@@ -74,7 +74,7 @@ export function Subtasks({ subtasks, columns, today, canEdit, canToggle, onToggl
                 </button>
                 <DueTag due={s.due_date} done={finished} today={today} />
                 {s.assignees.length > 0 && (
-                  <span className="flex -space-x-1.5" title={s.assignees.map((a) => a.full_name).join(', ')}>
+                  <span className="flex gap-0.5" title={s.assignees.map((a) => a.full_name).join(', ')}>
                     {s.assignees.slice(0, 2).map((a) => <Avatar key={a.id} name={a.full_name} size={20} />)}
                     <span className="sr-only">Responsables: {s.assignees.map((a) => a.full_name).join(', ')}</span>
                   </span>

@@ -4,7 +4,7 @@ from django.db.models import Max
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from boards.models import CustomField, DEFAULT_COLUMNS, Activity, Board, BoardMember, BoardRole, ChecklistItem, Column, Label, Task
+from boards.models import Category, CustomField, DEFAULT_COLUMNS, Activity, Board, BoardMember, BoardRole, ChecklistItem, Column, Label, Task
 
 
 def log(board, actor, verb, task=None, **data):
@@ -358,7 +358,7 @@ def spawn_next_occurrence(task, actor):
         board=task.board, column=column, created_by=actor, parent=task.parent,
         position=_next_subtask_position(task.parent) if task.parent_id else next_position(column),
         title=task.title, description=task.description, priority=task.priority, repeat=task.repeat,
-        start_date=start, due_date=due, custom=dict(task.custom or {}),
+        start_date=start, due_date=due, custom=dict(task.custom or {}), category_id=task.category_id,
     )
     nxt.assignees.set(task.assignees.all())
     nxt.followers.set(task.followers.all())
@@ -393,6 +393,7 @@ def duplicate_board(source, user, *, title, include_tasks=False, include_members
             board=board, name=col.name, color=col.color, is_done=col.is_done, position=col.position,
         )
     labels = {lb.pk: Label.objects.create(board=board, name=lb.name, color=lb.color) for lb in source.labels.all()}
+    categories = {c.pk: Category.objects.create(board=board, name=c.name, color=c.color, position=c.position) for c in source.categories.all()}
     fields = {
         str(f.pk): str(CustomField.objects.create(board=board, name=f.name, kind=f.kind, options=f.options, position=f.position).pk)
         for f in source.custom_fields.all()
@@ -412,7 +413,7 @@ def duplicate_board(source, user, *, title, include_tasks=False, include_members
                 continue
             copy = Task.objects.create(
                 board=board, column=columns[t.column_id], position=t.position, created_by=user,
-                parent=copies.get(t.parent_id),
+                parent=copies.get(t.parent_id), category=categories.get(t.category_id),
                 custom={fields[k]: v for k, v in (t.custom or {}).items() if k in fields},
                 title=t.title, description=t.description, priority=t.priority, repeat=t.repeat,
                 start_date=t.start_date if keep_dates else None,

@@ -5,8 +5,9 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
-import { createTaskWithDetails, getProjectColumns } from '@/app/(workspace)/proyectos/actions'
+import { createTaskWithDetails, getProjectColumns, getProjectPeople } from '@/app/(workspace)/proyectos/actions'
 import { Alert } from '@/components/ui/Alert'
+import { Avatar } from '@/components/ui/Badges'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
 import { Field } from '@/components/ui/Field'
@@ -23,8 +24,10 @@ const NETWORK = 'No se pudo conectar. Revisá tu conexión e intentá de nuevo.'
  * Solo ofrece proyectos donde la persona puede crear tareas (editor o líder, no archivados).
  * Dentro de un proyecto, ese proyecto viene elegido.
  */
-export function NewTaskDialog({ open, onClose, projects, defaultProjectId }: {
+export function NewTaskDialog({ open, onClose, projects, defaultProjectId, meId }: {
   open: boolean
+  /** Quien crea la tarea: viene elegido como responsable (se puede sacar). */
+  meId: number
   onClose: () => void
   projects: WritableProject[]
   defaultProjectId: number | null
@@ -38,7 +41,8 @@ export function NewTaskDialog({ open, onClose, projects, defaultProjectId }: {
   const [title, setTitle] = useState('')
   const [priority, setPriority] = useState<Priority>('medium')
   const [due, setDue] = useState('')
-  const [assignToMe, setAssignToMe] = useState(true)
+  const [assignees, setAssignees] = useState<number[]>([meId])
+  const [people, setPeople] = useState<{ for: number; list: { id: number; full_name: string }[] } | null>(null)
   const [repeat, setRepeat] = useState<Repeat>('none')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<{ message: string; fields?: Record<string, string> } | null>(null)
@@ -55,9 +59,22 @@ export function NewTaskDialog({ open, onClose, projects, defaultProjectId }: {
     return () => { cancelled = true }
   }, [open, projectId, columns?.for])
 
+  // Personas con acceso al proyecto elegido: solo ellas pueden ser responsables (D18).
+  useEffect(() => {
+    if (!open || projectId === null || people?.for === projectId) return
+    let cancelled = false
+    getProjectPeople(projectId).then((res) => {
+      if (cancelled) return
+      const list = res.ok ? res.data : []
+      setPeople({ for: projectId, list })
+      setAssignees((current) => current.filter((id) => list.some((p) => p.id === id)))
+    }).catch(() => !cancelled && setPeople({ for: projectId, list: [] }))
+    return () => { cancelled = true }
+  }, [open, projectId, people?.for])
+
   const close = () => {
     if (busy) return
-    setTitle(''); setPriority('medium'); setDue(''); setAssignToMe(true); setRepeat('none'); setError(null); setColumnId(null)
+    setTitle(''); setPriority('medium'); setDue(''); setAssignees([meId]); setRepeat('none'); setError(null); setColumnId(null)
     onClose()
   }
 
@@ -65,7 +82,7 @@ export function NewTaskDialog({ open, onClose, projects, defaultProjectId }: {
     if (projectId === null) return
     setBusy(true)
     setError(null)
-    const res = await createTaskWithDetails({ boardId: projectId, columnId, title, priority, due_date: due || null, assignToMe, repeat })
+    const res = await createTaskWithDetails({ boardId: projectId, columnId, title, priority, due_date: due || null, assignToMe: false, assigneeIds: assignees, repeat })
       .catch(() => ({ ok: false as const, error: NETWORK, fields: undefined }))
     setBusy(false)
     if (!res.ok) return setError({ message: res.error, fields: res.fields })
@@ -79,6 +96,8 @@ export function NewTaskDialog({ open, onClose, projects, defaultProjectId }: {
   }
 
   const list = columns?.for === projectId ? columns.list : []
+  const candidates = people?.for === projectId ? [...people.list].sort((a, b) => (a.id === meId ? -1 : b.id === meId ? 1 : a.full_name.localeCompare(b.full_name, 'es'))) : null
+  const toggle = (id: number) => setAssignees((all) => (all.includes(id) ? all.filter((x) => x !== id) : [...all, id]))
 
   return (
     <Dialog open={open} onClose={close} title="Nueva tarea" dismissible={!busy}
@@ -118,10 +137,31 @@ export function NewTaskDialog({ open, onClose, projects, defaultProjectId }: {
             hint={repeat !== 'none' ? 'Al terminarla se crea la próxima, con la fecha siguiente.' : undefined}>
             {(Object.keys(REPEAT_LABELS) as Repeat[]).map((r) => <option key={r} value={r}>{REPEAT_LABELS[r]}</option>)}
           </Select>
-          <label className="flex items-center gap-2 text-[13px]">
-            <input type="checkbox" checked={assignToMe} onChange={(e) => setAssignToMe(e.target.checked)} className="accent-[var(--color-accent)]" />
-            Asignármela
-          </label>
+          <fieldset>
+            <legend className="mb-1.5 text-[13px] font-semibold">Responsables</legend>
+            {candidates === null ? (
+              <p className="text-[12px] text-subtle">Cargando personas…</p>
+            ) : candidates.length === 0 ? (
+              <p className="text-[12px] text-subtle">No hay personas con acceso a este proyecto.</p>
+            ) : (
+              <ul className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto">
+                {candidates.map((p) => {
+                  const on = assignees.includes(p.id)
+                  return (
+                    <li key={p.id}>
+                      <button type="button" aria-pressed={on} onClick={() => toggle(p.id)}
+                        className={`inline-flex h-8 items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-[12.5px] ${
+                          on ? 'border-accent bg-accent-subtle font-semibold text-accent-text' : 'border-border text-text hover:border-border-strong'
+                        }`}>
+                        <Avatar name={p.full_name} size={24} />
+                        {p.id === meId ? `${p.full_name} (vos)` : p.full_name}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </fieldset>
           {error && !error.fields && <Alert tone="error">{error.message}</Alert>}
         </form>
       )}

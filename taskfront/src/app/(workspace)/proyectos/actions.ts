@@ -7,7 +7,7 @@ import type { Activity, Page } from '@/lib/activity'
 import type { CustomField, FieldKind } from '@/lib/fields'
 import { failure, type ActionResult } from '@/lib/forms'
 import type { BoardRole, Project, ProjectStatus } from '@/lib/projects'
-import type { ChecklistItem, Column, Comment, Label, LabelColor, Priority, Repeat, Task } from '@/lib/tasks'
+import type { Attachment, Category, ChecklistItem, Column, Comment, Label, LabelColor, Priority, Repeat, Task } from '@/lib/tasks'
 import { PROJECT_COLORS } from '@/lib/palette'
 import { apiAction, requireUser } from '@/lib/server/dal'
 import { requireActiveOrganization } from '@/lib/server/organization'
@@ -224,6 +224,7 @@ export type TaskChanges = Partial<{
   label_ids: number[]
   /** Campos personalizados: {id del campo: valor}; null borra el valor. */
   custom: Record<string, string | number | boolean | null>
+  category: number | null
 }>
 
 const REPEATS: Repeat[] = ['none', 'daily', 'weekdays', 'weekly', 'monthly']
@@ -251,6 +252,10 @@ export async function updateTask(taskId: number, changes: TaskChanges): Promise<
     body.due_date = changes.due_date || null
   }
   if (changes.label_ids !== undefined) body.label_ids = [...new Set(changes.label_ids.filter(validId))]
+  if (changes.category !== undefined) {
+    if (changes.category !== null && !validId(changes.category)) return { ok: false, error: 'Categoría inválida.' }
+    body.category = changes.category
+  }
   if (changes.custom !== undefined) {
     // La API valida cada valor según el tipo del campo; acá solo la forma.
     const entries = Object.entries(changes.custom)
@@ -357,7 +362,7 @@ export async function deleteColumn(boardId: number, columnId: number, moveTo: nu
   return { ok: true, data: undefined }
 }
 
-export type TaskDetailData = { taskId: number; comments: Comment[]; history: Activity[]; following: boolean; checklist: ChecklistItem[] }
+export type TaskDetailData = { taskId: number; comments: Comment[]; history: Activity[]; following: boolean; checklist: ChecklistItem[]; attachments: Attachment[] }
 
 /**
  * Comentarios e historial de una tarea, para abrir el panel sin volver a renderizar todo el
@@ -365,17 +370,18 @@ export type TaskDetailData = { taskId: number; comments: Comment[]; history: Act
  */
 export async function loadTaskDetail(projectId: number, taskId: number): Promise<ActionResult<TaskDetailData | null>> {
   if (!validId(projectId) || !validId(taskId)) return { ok: true, data: null }
-  const [task, comments, history, follow, checklist] = await Promise.all([
+  const [task, comments, history, follow, checklist, attachments] = await Promise.all([
     apiAction<Task>(`/tasks/${taskId}/`, 'GET'),
     apiAction<Page<Comment>>(`/tasks/${taskId}/comments/?page_size=200`, 'GET'),
     apiAction<Page<Activity>>(`/boards/${projectId}/activity/?task=${taskId}&page_size=100`, 'GET'),
     apiAction<{ following: boolean }>(`/tasks/${taskId}/follow/`, 'GET'),
     apiAction<ChecklistItem[]>(`/tasks/${taskId}/checklist/`, 'GET'),
+    apiAction<Attachment[]>(`/tasks/${taskId}/attachments/`, 'GET'),
   ])
   if (!task.ok || task.data.board !== projectId) return { ok: true, data: null }
   if (!comments.ok) return failure(comments)
   if (!history.ok) return failure(history)
-  return { ok: true, data: { taskId, comments: comments.data.results, history: history.data.results, following: follow.ok && follow.data.following, checklist: checklist.ok ? checklist.data : [] } }
+  return { ok: true, data: { taskId, comments: comments.data.results, history: history.data.results, following: follow.ok && follow.data.following, checklist: checklist.ok ? checklist.data : [], attachments: attachments.ok ? attachments.data : [] } }
 }
 
 // ── Mi trabajo (Inicio y Mis tareas) ─────────────────────────────────────────
@@ -414,6 +420,8 @@ export type NewTaskInput = {
   priority: Priority
   due_date: string | null
   assignToMe: boolean
+  /** Responsables elegidos (si viene, reemplaza a assignToMe). */
+  assigneeIds?: number[]
   repeat?: Repeat
 }
 
@@ -427,7 +435,8 @@ export async function createTaskWithDetails(input: NewTaskInput): Promise<Action
   const body: Record<string, unknown> = { title: title.slice(0, 200), priority: input.priority, due_date: input.due_date || null }
   if (input.repeat && input.repeat !== 'none' && REPEATS.includes(input.repeat)) body.repeat = input.repeat
   if (input.columnId !== null && validId(input.columnId)) body.column = input.columnId
-  if (input.assignToMe) body.assignee_ids = [(await requireUser()).id] // de la sesión, no del cliente
+  if (input.assigneeIds !== undefined) body.assignee_ids = [...new Set(input.assigneeIds.filter(validId))].slice(0, 20) // la API valida el acceso
+  else if (input.assignToMe) body.assignee_ids = [(await requireUser()).id] // de la sesión, no del cliente
   const res = await apiAction<Task>(`/boards/${input.boardId}/tasks/`, 'POST', body)
   if (!res.ok) return failure(res)
   revalidatePath('/', 'layout') // avance en el menú lateral, Inicio y Mis tareas
@@ -689,5 +698,58 @@ export async function deleteAutomation(boardId: number, id: number): Promise<Act
   const res = await apiAction(`/boards/${boardId}/automations/${id}/`, 'DELETE')
   if (!res.ok && res.status !== 404) return failure(res)
   refresh(boardId)
+  return { ok: true, data: undefined }
+}
+
+// ── Categorías (líder) ──────────────────────────────────────────────────────
+
+export async function createCategory(boardId: number, name: string, color: LabelColor): Promise<ActionResult<Category>> {
+  const clean = name.trim()
+  if (!validId(boardId)) return { ok: false, error: 'Proyecto inválido.' }
+  if (!clean) return { ok: false, error: 'Poné un nombre para la categoría.' }
+  const res = await apiAction<Category>(`/boards/${boardId}/categories/`, 'POST', {
+    name: clean.slice(0, 30), color: LABEL_COLOR_VALUES.includes(color) ? color : 'blue',
+  })
+  if (!res.ok) return failure(res)
+  refresh(boardId)
+  return { ok: true, data: res.data }
+}
+
+export async function updateCategory(boardId: number, id: number, changes: { name?: string; color?: LabelColor }): Promise<ActionResult<Category>> {
+  if (!validId(boardId) || !validId(id)) return { ok: false, error: 'Categoría inválida.' }
+  const body: Record<string, unknown> = {}
+  if (changes.name !== undefined) {
+    if (!changes.name.trim()) return { ok: false, error: 'El nombre es obligatorio.' }
+    body.name = changes.name.trim().slice(0, 30)
+  }
+  if (changes.color !== undefined && LABEL_COLOR_VALUES.includes(changes.color)) body.color = changes.color
+  const res = await apiAction<Category>(`/boards/${boardId}/categories/${id}/`, 'PATCH', body)
+  if (!res.ok) return failure(res)
+  refresh(boardId)
+  return { ok: true, data: res.data }
+}
+
+/** Borrar una categoría: sus tareas quedan sin categoría. */
+export async function deleteCategory(boardId: number, id: number): Promise<ActionResult> {
+  if (!validId(boardId) || !validId(id)) return { ok: false, error: 'Categoría inválida.' }
+  const res = await apiAction(`/boards/${boardId}/categories/${id}/`, 'DELETE')
+  if (!res.ok && res.status !== 404) return failure(res)
+  refresh(boardId)
+  return { ok: true, data: undefined }
+}
+
+/** Personas con acceso al proyecto (para elegir responsables al crear una tarea). */
+export async function getProjectPeople(boardId: number): Promise<ActionResult<{ id: number; full_name: string; email: string }[]>> {
+  if (!validId(boardId)) return { ok: false, error: 'Proyecto inválido.' }
+  const res = await apiAction<{ id: number; full_name: string; email: string }[]>(`/boards/${boardId}/people/`, 'GET')
+  if (!res.ok) return failure(res)
+  return { ok: true, data: res.data.map(({ id, full_name, email }) => ({ id, full_name, email })) }
+}
+
+/** Quitar un adjunto (quien lo subió o un editor). El archivo se borra para siempre. */
+export async function deleteAttachment(id: number): Promise<ActionResult> {
+  if (!validId(id)) return { ok: false, error: 'Adjunto inválido.' }
+  const res = await apiAction(`/attachments/${id}/`, 'DELETE')
+  if (!res.ok && res.status !== 404) return failure(res)
   return { ok: true, data: undefined }
 }

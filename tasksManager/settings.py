@@ -148,7 +148,7 @@ USE_TZ = True
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_ROOT = Path(os.environ.get('MEDIA_ROOT') or BASE_DIR / 'media')  # archivos subidos si no hay Cloudinary
 
 STORAGES = {
     'default': {
@@ -174,6 +174,7 @@ CLOUDINARY_STORAGE = {
 }
 
 MAX_UPLOAD_IMAGE_MB = 5
+MAX_UPLOAD_ATTACHMENT_MB = int(os.environ.get('MAX_UPLOAD_ATTACHMENT_MB', '10'))
 
 # -----------------------------------------------------------------------------
 # CORS

@@ -7,7 +7,7 @@ import { cache } from 'react'
 
 import type { Project, ProjectMember } from '../projects.ts'
 import type { Activity, Page } from '../activity.ts'
-import type { ChecklistItem, Comment, Label, PersonWithRole, Task } from '../tasks.ts'
+import type { Attachment, Category, ChecklistItem, Comment, Label, PersonWithRole, Task } from '../tasks.ts'
 import { apiRead } from './dal.ts'
 
 /** Proyectos de la organización (activos o archivados). Los favoritos primero, luego por nombre. */
@@ -41,7 +41,7 @@ export async function getTasks(id: number): Promise<Task[]> {
   return res.data
 }
 
-export type TaskDetail = { task: Task; comments: Comment[]; history: Activity[]; following: boolean; checklist: ChecklistItem[] }
+export type TaskDetail = { task: Task; comments: Comment[]; history: Activity[]; following: boolean; checklist: ChecklistItem[]; attachments: Attachment[] }
 
 /**
  * Lo que el panel de la tarea necesita además de la tarjeta: comentarios e historial.
@@ -49,16 +49,17 @@ export type TaskDetail = { task: Task; comments: Comment[]; history: Activity[];
  */
 export async function getTaskDetail(projectId: number, taskId: number): Promise<TaskDetail | null> {
   if (!Number.isInteger(taskId) || taskId <= 0) return null
-  const [task, comments, history, follow, checklist] = await Promise.all([
+  const [task, comments, history, follow, checklist, attachments] = await Promise.all([
     apiRead<Task>(`/tasks/${taskId}/`),
     apiRead<Page<Comment>>(`/tasks/${taskId}/comments/?page_size=200`),
     apiRead<Page<Activity>>(`/boards/${projectId}/activity/?task=${taskId}&page_size=100`),
     apiRead<{ following: boolean }>(`/tasks/${taskId}/follow/`),
     apiRead<ChecklistItem[]>(`/tasks/${taskId}/checklist/`),
+    apiRead<Attachment[]>(`/tasks/${taskId}/attachments/`),
   ])
   if (!task.ok || task.data.board !== projectId) return null
   if (!comments.ok || !history.ok) throw new Error('No se pudo cargar la tarea.')
-  return { task: task.data, comments: comments.data.results, history: history.data.results, following: follow.ok && follow.data.following, checklist: checklist.ok ? checklist.data : [] }
+  return { task: task.data, comments: comments.data.results, history: history.data.results, following: follow.ok && follow.data.following, checklist: checklist.ok ? checklist.data : [], attachments: attachments.ok ? attachments.data : [] }
 }
 
 /** Actividad del proyecto, de a 50 (la más reciente primero). */
@@ -103,5 +104,12 @@ export async function getCustomFields(id: number): Promise<CustomField[]> {
 export async function getAutomations(id: number) {
   const res = await apiRead<import('@/app/(workspace)/proyectos/actions').Automation[]>(`/boards/${id}/automations/`)
   if (!res.ok) throw new Error('No se pudieron cargar las automatizaciones.')
+  return res.data
+}
+
+/** Categorías del proyecto. */
+export async function getCategories(id: number): Promise<Category[]> {
+  const res = await apiRead<Category[]>(`/boards/${id}/categories/`)
+  if (!res.ok) throw new Error('No se pudieron cargar las categorías del proyecto.')
   return res.data
 }

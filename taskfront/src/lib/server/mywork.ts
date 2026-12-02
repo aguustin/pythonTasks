@@ -43,3 +43,14 @@ export async function getOrganizationActivity(orgId: number, size = 15, team: nu
   if (!res.ok) throw new Error('No se pudo cargar la actividad.')
   return res.data.results
 }
+
+/** Actividad de la organización, paginada y con filtros (página "Actividad"). */
+export async function getActivityPage(orgId: number, opts: { page: number; board: number | null; actor: number | null; size: number }): Promise<Page<Activity>> {
+  const p = new URLSearchParams({ page: String(opts.page), page_size: String(opts.size) })
+  if (opts.board) p.set('board', String(opts.board))
+  if (opts.actor) p.set('actor', String(opts.actor))
+  const res = await apiRead<Page<Activity>>(`/organizations/${orgId}/activity/?${p}`)
+  if (res.ok) return res.data
+  if (res.status === 404) return { count: 0, next: null, previous: null, results: [] } // página fuera de rango
+  throw new Error('No se pudo cargar la actividad.')
+}

@@ -7,16 +7,18 @@ import { ActionMenu } from '@/components/ui/ActionMenu'
 import { Avatar } from '@/components/ui/Badges'
 import { addProjectMember, followTask, getAddablePeople } from '@/app/(workspace)/proyectos/actions'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
+import { SelectBox } from '@/components/ui/Select'
 import { useToast } from '@/components/ui/Toast'
 import { activityText, stamp, type Activity } from '@/lib/activity'
 import type { CustomField } from '@/lib/fields'
 import type { ActionResult } from '@/lib/forms'
 import type { BoardRole } from '@/lib/projects'
-import { dueLabel, dueState, PRIORITY_LABELS, REPEAT_LABELS, type Column, type Repeat, type ChecklistItem, type Comment, type Label, type Person, type PersonWithRole, type Priority, type Task } from '@/lib/tasks'
+import { dueLabel, dueState, PRIORITY_LABELS, REPEAT_LABELS, type Column, type Repeat, type Attachment, type Category, type ChecklistItem, type Comment, type Label, type Person, type PersonWithRole, type Priority, type Task } from '@/lib/tasks'
 
 import { AssigneePicker } from './AssigneePicker'
 import { Checklist } from './Checklist'
 import { LabelPicker } from './Labels'
+import { Attachments } from './Attachments'
 import { Comments } from './Comments'
 import { Dependencies } from './Dependencies'
 import { CustomFieldsEditor } from './CustomFieldsEditor'
@@ -24,7 +26,7 @@ import { Subtasks } from './Subtasks'
 import { DescriptionEditor } from './DescriptionEditor'
 import { PriorityTag } from './TaskCard'
 
-export type TaskChanges = Partial<{ title: string; description: string; priority: Priority; start_date: string | null; due_date: string | null; assignee_ids: number[]; repeat: Repeat; label_ids: number[]; custom: Record<string, string | number | boolean | null> }>
+export type TaskChanges = Partial<{ title: string; description: string; priority: Priority; start_date: string | null; due_date: string | null; assignee_ids: number[]; repeat: Repeat; label_ids: number[]; custom: Record<string, string | number | boolean | null>; category: number | null }>
 
 type Status = 'idle' | 'saving' | 'saved' | 'error'
 
@@ -36,16 +38,17 @@ const control = 'h-9 w-full rounded-[var(--radius-field)] border border-input-bo
  * propia (?tarea=id). Cada campo se guarda solo, al salir de él o al elegir un valor; si la API
  * lo rechaza, vuelve al valor anterior y se avisa. Esc cierra.
  */
-export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLabel, onChecklistCounts, columns, currentColumn, people, me, role, canEdit, canMove, archived, today, onClose, onSave, onMove, onDelete, parentTask, subtasks, canToggleSubtask, onToggleSubtask, onCreateSubtask, onOpenTask, fields, boardTasks, isTaskDone, onAddDependency, onRemoveDependency }: {
+export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLabel, onChecklistCounts, onAttachmentsCount, columns, currentColumn, people, me, role, canEdit, canMove, archived, today, onClose, onSave, onMove, onDelete, parentTask, subtasks, canToggleSubtask, onToggleSubtask, onCreateSubtask, onOpenTask, fields, categories, boardTasks, isTaskDone, onAddDependency, onRemoveDependency }: {
   projectId: number
   task: Task | null
   /** La tarea no existe o no es de este proyecto. */
   missing: boolean
-  detail: { comments: Comment[]; history: Activity[]; following: boolean; checklist: ChecklistItem[] } | null
+  detail: { comments: Comment[]; history: Activity[]; following: boolean; checklist: ChecklistItem[]; attachments: Attachment[] } | null
   /** Etiquetas del proyecto. */
   labels: Label[]
   onCreateLabel: (name: string) => Promise<Label | null>
   onChecklistCounts: (total: number, done: number) => void
+  onAttachmentsCount: (count: number) => void
   columns: Column[]
   currentColumn: number | null
   people: PersonWithRole[]
@@ -69,6 +72,8 @@ export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLa
   onOpenTask: (id: number) => void
   /** Campos personalizados del proyecto. */
   fields: CustomField[]
+  /** Categorías del proyecto (si no hay, la fila no aparece). */
+  categories: Category[]
   /** Tarjetas del proyecto (para las dependencias) y cómo saber si una está terminada. */
   boardTasks: Task[]
   isTaskDone: (t: Task) => boolean
@@ -263,6 +268,22 @@ export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLa
                   } : undefined} />
               </dd>
 
+              {categories.length > 0 && (
+                <>
+                  <dt className="text-muted">{canEdit ? <label htmlFor="task-category">Categoría</label> : 'Categoría'}</dt>
+                  <dd className="min-w-0">
+                    {canEdit ? (
+                      <SelectBox id="task-category" size="sm" className="w-full" value={shown.category ?? ''}
+                        onChange={(e) => { const v = e.target.value ? Number(e.target.value) : null; void save({ category: v }, { category: v }) }}>
+                        <option value="">Sin categoría</option>
+                        {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </SelectBox>
+                    ) : (
+                      <span className={shown.category ? '' : 'text-subtle'}>{categories.find((c) => c.id === shown.category)?.name ?? 'Sin categoría'}</span>
+                    )}
+                  </dd>
+                </>
+              )}
               <dt className="text-muted">Etiquetas</dt>
               <dd className="min-w-0">
                 <LabelPicker value={shown.labels ?? []} labels={labels} editable={canEdit} onCreate={onCreateLabel}
@@ -368,6 +389,10 @@ export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLa
             <Checklist key={`cl-${shown.id}`} taskId={shown.id} initial={detail?.checklist ?? EMPTY_CHECKLIST} loading={!detail}
               canEdit={canEdit} canToggle={canMove} onCounts={onChecklistCounts} />
 
+            <Attachments key={`at-${shown.id}`} taskId={shown.id} initial={detail?.attachments ?? EMPTY_ATTACHMENTS} loading={!detail}
+              canUpload={!archived && (canEdit || shown.assignees.some((a) => a.id === me.id))} canEdit={canEdit} meId={me.id} today={today}
+              onCount={onAttachmentsCount} />
+
             <hr className="border-border" />
 
             <Comments key={`cm-${shown.id}`} taskId={shown.id} initial={detail?.comments ?? EMPTY} loading={!detail}
@@ -409,3 +434,4 @@ export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLa
 
 const EMPTY: Comment[] = []
 const EMPTY_CHECKLIST: ChecklistItem[] = []
+const EMPTY_ATTACHMENTS: Attachment[] = []

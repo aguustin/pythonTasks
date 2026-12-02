@@ -96,6 +96,10 @@ organización (eventos de tareas y comentarios, firmados con HMAC-SHA256 en `X-V
 plano, sin redirecciones, solo a direcciones https públicas —se verifica al guardar y al enviar— y pausados solos tras
 10 fallas seguidas). El email entrante queda pendiente (necesita un proveedor de correo).
 
+**Adjuntos:** privados. Se guardan con nombre al azar (Cloudinary *raw* si está configurado; si no, `MEDIA_ROOT`) y solo
+se descargan pasando por la API, que verifica el acceso en cada pedido. El tipo se decide por el contenido del archivo,
+no por la extensión (sin SVG ni HTML). Al borrar el adjunto, la tarea o el proyecto, se borra el archivo.
+
 ## API v1
 
 Base: `/api/v1/` · Autenticación: `Authorization: Bearer <access>` · Errores en español.
@@ -141,7 +145,7 @@ servidor de Next.js (BFF) dentro de una cookie httpOnly; el navegador nunca los 
 | GET/POST | `organizations/{id}/webhooks/` | admin · `{url, events[], board?}`; el `secret` se devuelve solo al crear |
 | PATCH/DELETE | `organizations/{id}/webhooks/{id}/` | admin · `{enabled, events, url}` |
 | POST | `organizations/{id}/webhooks/{id}/test/` | admin · envío de prueba (`ping`) |
-| GET | `organizations/{id}/activity/` | miembro · actividad reciente de los proyectos que ve (paginado) |
+| GET | `organizations/{id}/activity/?board=&actor=` | miembro · actividad de los proyectos que ve (paginada; filtros por proyecto y persona) |
 | DELETE | `organizations/{id}/invitations/{inv_id}/` | admin (revoca) |
 | GET | `invitations/{token}/` | **público** — datos para mostrar la invitación |
 | POST | `invitations/{token}/` | usuario logueado — aceptar |
@@ -169,6 +173,8 @@ El link de invitación es `{FRONTEND_URL}/invitacion/{token}`.
 | PATCH/DELETE | `boards/{id}/teams/{access_id}/` | admin · `{role}` |
 | GET/POST | `boards/{id}/labels/` | lector / editor · `{name, color}` (`gray`/`red`/`orange`/`yellow`/`green`/`teal`/`blue`/`purple`), nombre único por proyecto |
 | PATCH/DELETE | `boards/{id}/labels/{label_id}/` | admin |
+| GET/POST | `boards/{id}/categories/` | lector / líder · `{name, color}` (hasta 12; una por tarea con `category` en la tarea) |
+| PATCH/DELETE | `boards/{id}/categories/{cat_id}/` | líder · borrar deja las tareas sin categoría |
 | GET/POST | `boards/{id}/fields/` | lector / líder · `{name, kind: text\|number\|date\|select\|checkbox, options?: [{label}]}` (hasta 10 por proyecto) |
 | PATCH/DELETE | `boards/{id}/fields/{field_id}/` | líder · `{name?, options?}` (el tipo no cambia). Borrar un campo u opción borra esos valores |
 | GET/POST | `boards/{id}/automations/` | lector / líder · `{trigger: task_created\|task_moved, column?, action: notify\|assign\|set_priority\|add_label\|set_due, audience?, user?, label?, priority?, days?}` (hasta 20) |
@@ -176,6 +182,9 @@ El link de invitación es `{FRONTEND_URL}/invitacion/{token}`.
 | POST | `tasks/{id}/dependencies/` | editor · `{blocked_by: id}` (misma tarjeta del proyecto, sin ciclos) |
 | DELETE | `tasks/{id}/dependencies/{blocker_id}/` | editor |
 | POST | `tasks/{id}/subtasks/` | editor · `{title}` → subtarea (un solo nivel) al final de la madre, en la primera columna sin terminar |
+| GET/POST | `tasks/{id}/attachments/` | lector / editor o responsable · `multipart` con `file` (hasta `MAX_UPLOAD_ATTACHMENT_MB`, 20 por tarea; fotos, PDF, Office, texto, CSV) |
+| GET | `attachments/{id}/download/?inline=1` | lector · el frontend lo publica en `/adjuntos/{id}` (nunca se expone la URL del almacenamiento; sin caché) |
+| DELETE | `attachments/{id}/` | quien lo subió o editor · borra también el archivo |
 | GET/POST | `tasks/{id}/checklist/` | lector / editor · `{text}` |
 | PATCH/DELETE | `checklist/{id}/` | editor (un lector responsable puede cambiar solo `done`) / editor |
 | GET/POST | `boards/{id}/tasks/` | lector / editor |

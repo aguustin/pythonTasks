@@ -33,6 +33,9 @@ export type Task = {
   custom?: Record<string, string | number | boolean>
   /** Tareas que la bloquean (cronograma). */
   blocked_by?: number[]
+  /** Categoría del proyecto (opcional). */
+  category?: number | null
+  attachments_count?: number
   created_by?: Person | null
   created_at?: string
   updated_at?: string
@@ -56,6 +59,33 @@ export const LABEL_COLORS: Record<LabelColor, { name: string; chip: string; dot:
   purple: { name: 'Violeta', chip: 'bg-purple-100 text-purple-800 dark:bg-purple-400/15 dark:text-purple-300', dot: 'bg-purple-500' },
 }
 export const LABEL_COLOR_KEYS = Object.keys(LABEL_COLORS) as LabelColor[]
+
+/** Archivo adjunto a una tarea (privado: se ve en /adjuntos/<id>). */
+export type Attachment = {
+  id: number
+  task: number
+  name: string
+  size: number
+  kind: 'image' | 'pdf' | 'document' | 'text'
+  content_type: string
+  uploaded_by: { id: number; full_name: string } | null
+  created_at: string
+}
+
+/** Categoría del proyecto: agrupa tareas con un color (una por tarea, opcional). */
+export type Category = { id: number; name: string; color: LabelColor; position: number }
+
+/** Fondo muy suave de la tarjeta según su categoría (el texto sigue siendo el normal: contraste AA). */
+export const CATEGORY_TINT: Record<LabelColor, string> = {
+  gray: 'bg-slate-50 dark:bg-slate-400/[0.07]',
+  red: 'bg-red-50 dark:bg-red-400/[0.08]',
+  orange: 'bg-orange-50 dark:bg-orange-400/[0.08]',
+  yellow: 'bg-yellow-50 dark:bg-yellow-400/[0.07]',
+  green: 'bg-green-50 dark:bg-green-400/[0.08]',
+  teal: 'bg-teal-50 dark:bg-teal-400/[0.08]',
+  blue: 'bg-blue-50 dark:bg-blue-400/[0.08]',
+  purple: 'bg-purple-50 dark:bg-purple-400/[0.08]',
+}
 
 export type Repeat = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly'
 export const REPEAT_LABELS: Record<Repeat, string> = {
@@ -165,9 +195,11 @@ export type BoardFilters = {
   mine: boolean
   /** Campo personalizado: '<id>:<opción|si|vacio>' o ''. */
   field: string
+  /** id de categoría, 'none' (sin categoría) o ''. */
+  category: string
 }
 
-export const EMPTY_FILTERS: BoardFilters = { q: '', assignee: '', priority: '', due: '', label: '', field: '', mine: false }
+export const EMPTY_FILTERS: BoardFilters = { q: '', assignee: '', priority: '', due: '', label: '', field: '', category: '', mine: false }
 
 export const DUE_FILTER_LABELS: Record<DueFilter, string> = {
   overdue: 'Vencidas',
@@ -192,6 +224,7 @@ export function parseFilters(params: { get(name: string): string | null }): Boar
     due: DUES.includes(due as DueFilter) ? (due as DueFilter) : '',
     label: /^\d+$/.test(label) ? label : '',
     field: /^\d+:[\w-]{1,20}$/.test(params.get('campo') ?? '') ? params.get('campo')! : '',
+    category: /^(\d+|none)$/.test(params.get('categoria') ?? '') ? params.get('categoria')! : '',
     mine: params.get('mias') === '1',
   }
 }
@@ -206,12 +239,13 @@ export function writeFilters(current: URLSearchParams, f: BoardFilters): URLSear
   set('vence', f.due)
   set('etiqueta', f.label)
   set('campo', f.field)
+  set('categoria', f.category)
   set('mias', f.mine ? '1' : '')
   return next
 }
 
 export const activeFilters = (f: BoardFilters) =>
-  [f.q.trim(), f.assignee, f.priority, f.due, f.label, f.field, f.mine ? '1' : ''].filter(Boolean).length
+  [f.q.trim(), f.assignee, f.priority, f.due, f.label, f.field, f.category, f.mine ? '1' : ''].filter(Boolean).length
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
@@ -221,6 +255,8 @@ const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCa
  */
 export function matchesFilters(task: Task, f: BoardFilters, ctx: { userId: number; today: string; done: boolean; fields?: CustomField[] }) {
   if (f.field && !matchesFieldFilter(task.custom, f.field, ctx.fields ?? [])) return false
+  if (f.category === 'none' && task.category) return false
+  if (f.category && f.category !== 'none' && String(task.category ?? '') !== f.category) return false
   if (f.mine && !task.assignees.some((a) => a.id === ctx.userId)) return false
   if (f.assignee === 'none' && task.assignees.length > 0) return false
   if (f.assignee && f.assignee !== 'none' && !task.assignees.some((a) => String(a.id) === f.assignee)) return false
