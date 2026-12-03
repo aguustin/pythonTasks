@@ -269,6 +269,11 @@ en Resend). Sin `SECRET_KEY` la app no arranca. `CORS_ALLOWED_ORIGINS` queda vac
 llama a la API.
 Si no se configura Cloudinary (`CLOUD_NAME`, `CLOUD_API_KEY`, `CLOUD_API_SECRET`) las imágenes
 se guardan en disco.
+Avisos por email: "te asignó" y "te mencionó" salen en el momento; el resumen diario lo manda
+`python manage.py enviar_resumen_diario` (cron, una vez por día, p. ej. 8:00). Cada persona los apaga en su perfil.
+Correo: `RESEND_API_KEY`, o cualquier SMTP con `EMAIL_HOST`/`EMAIL_PORT`/`EMAIL_HOST_USER`/`EMAIL_HOST_PASSWORD`;
+sin ninguno, los correos se escriben en la consola.
+
 Avisos push: generar las claves una vez con `python manage.py generar_claves_push` y cargar
 `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT`. Sin claves, la app funciona igual pero sin push.
 Si se cambian las claves, cada dispositivo tiene que volver a activar los avisos.

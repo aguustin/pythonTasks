@@ -40,6 +40,11 @@ class User(AbstractUser):
     # Incrementarla invalida todos los tokens anteriores ("cerrar todas las sesiones",
     # cambio o recuperación de contraseña). Ver accounts.sessions.
     session_version = models.PositiveIntegerField(default=0, editable=False)
+    # Avisos por email: al momento (te asignaron / te mencionaron) y resumen diario.
+    email_notify = models.BooleanField('avisos por email', default=True)
+    email_digest = models.BooleanField('resumen diario por email', default=True)
+    # Día del último resumen enviado: evita mandarlo dos veces si el comando corre de nuevo.
+    last_digest_on = models.DateField(null=True, blank=True, editable=False)
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['full_name']

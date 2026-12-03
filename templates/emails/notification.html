@@ -1,0 +1,8 @@
+{% extends "emails/base.html" %}
+{% block content %}
+<h1 style="margin:0 0 16px;font-family:'Space Grotesk',Segoe UI,Arial,sans-serif;font-size:22px;font-weight:600;">{{ head }}</h1>
+<p style="margin:0;"><strong>{{ title }}</strong><br><span style="font-size:13px;color:#4B5563;">{{ project }}</span></p>
+{% if excerpt %}<p style="margin:16px 0 0;padding:12px 14px;border-left:3px solid #2563EB;background:#F3F6FB;">{{ excerpt }}</p>{% endif %}
+{% include "emails/_button.html" with url=url label="Abrir la tarea" %}
+{% endblock %}
+{% block footer_note %}<p style="margin:0;">Podés apagar estos avisos en tu perfil.</p>{% endblock %}

@@ -1,0 +1,14 @@
+{% autoescape off %}{{ head }}
+
+{{ title }} · {{ project }}
+{% if excerpt %}
+«{{ excerpt }}»
+{% endif %}
+Abrir la tarea:
+{{ url }}
+
+Podés apagar estos avisos en tu perfil.
+
+—
+Velatrix One · Projects — Gestión de proyectos y equipos · por Velatrix
+{% endautoescape %}

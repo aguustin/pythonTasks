@@ -10,7 +10,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from boards.access import board_role
-from notifications import push
+from notifications import email, push
 from notifications.models import Notification
 
 Verb = Notification.Verb
@@ -34,6 +34,7 @@ def _create(recipients, *, actor, verb, task, data=None):
     ]
     Notification.objects.bulk_create(rows)
     push.queue(rows)
+    email.queue(rows)
     return rows
 
 

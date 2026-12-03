@@ -1,0 +1,22 @@
+{% autoescape off %}Hola, {{ name }}. Este es tu resumen de hoy.
+{% if overdue %}
+Vencidas ({{ overdue|length }}):
+{% for t in overdue %}- {{ t.title }} · {{ t.project }} · venció el {{ t.due_date|date:"j/n" }}
+  {{ t.url }}
+{% endfor %}{% endif %}{% if due_today %}
+Vencen hoy ({{ due_today|length }}):
+{% for t in due_today %}- {{ t.title }} · {{ t.project }}
+  {{ t.url }}
+{% endfor %}{% endif %}{% if more %}
+Y {{ more }} más.
+{% endif %}{% if unread %}
+Tenés {{ unread }} aviso{{ unread|pluralize }} sin leer en las últimas 24 horas.
+{% endif %}
+Ver mis tareas:
+{{ my_tasks_url }}
+
+Podés apagar el resumen diario en tu perfil.
+
+—
+Velatrix One · Projects — Gestión de proyectos y equipos · por Velatrix
+{% endautoescape %}

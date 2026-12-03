@@ -117,3 +117,15 @@ export async function removePushSubscription(endpoint: string): Promise<void> {
   if (typeof endpoint !== 'string' || !endpoint) return
   await apiAction('/notifications/push/', 'DELETE', { endpoint })
 }
+
+// ── Avisos por email ─────────────────────────────────────────────────────────
+
+export type EmailPrefs = { email_notify: boolean; email_digest: boolean }
+
+export async function updateEmailPrefs(prefs: Partial<EmailPrefs>): Promise<EmailPrefs | null> {
+  const body: Partial<EmailPrefs> = {}
+  if (typeof prefs.email_notify === 'boolean') body.email_notify = prefs.email_notify
+  if (typeof prefs.email_digest === 'boolean') body.email_digest = prefs.email_digest
+  const res = await apiAction<EmailPrefs>('/auth/me/', 'PATCH', body)
+  return res.ok ? { email_notify: res.data.email_notify, email_digest: res.data.email_digest } : null
+}

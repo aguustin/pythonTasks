@@ -244,14 +244,22 @@ SESSION_ABSOLUTE_DAYS = int(os.environ.get('SESSION_ABSOLUTE_DAYS', '30'))
 BFF_SHARED_SECRET = os.environ.get('BFF_SHARED_SECRET', '')
 
 # -----------------------------------------------------------------------------
-# Correo transaccional (Resend). Sin RESEND_API_KEY los correos se escriben en la consola.
+# Correo (transaccional y avisos). Orden: Resend si hay RESEND_API_KEY; si no, SMTP si hay
+# EMAIL_HOST (cualquier proveedor); si no, los correos se escriben en la consola.
 # -----------------------------------------------------------------------------
 RESEND_API_KEY = os.environ.get('RESEND_API_KEY', '')
-EMAIL_BACKEND = (
-    'tasksManager.email_backends.ResendEmailBackend'
-    if RESEND_API_KEY
-    else 'django.core.mail.backends.console.EmailBackend'
-)
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'true').lower() == 'true'
+EMAIL_TIMEOUT = 15
+if RESEND_API_KEY:
+    EMAIL_BACKEND = 'tasksManager.email_backends.ResendEmailBackend'
+elif EMAIL_HOST:
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 DEFAULT_FROM_EMAIL = os.environ.get('EMAIL_FROM', 'Velatrix One · Projects <no-reply@localhost>')
 EMAIL_REPLY_TO = os.environ.get('EMAIL_REPLY_TO', '')
 # En segundo plano después del commit; en tests, inmediato.

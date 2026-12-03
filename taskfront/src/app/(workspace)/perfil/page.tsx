@@ -2,18 +2,23 @@ import type { Metadata } from 'next'
 
 import { logout, logoutEverywhere } from '@/app/(workspace)/actions'
 import { CalendarFeed } from '@/components/integrations/CalendarFeed'
+import { EmailPrefs } from '@/components/notifications/EmailPrefs'
 import { LogoutForm, PushToggle } from '@/components/notifications/PushControls'
 import { ThemeChoice } from '@/components/theme/ThemeChoice'
 import { Button } from '@/components/ui/Button'
 import { Card, PageBar, PageBody } from '@/components/ui/PageHeader'
 import { ChangePasswordForm, ProfileForm } from '@/components/workspace/WorkspaceForms'
-import { requireUser } from '@/lib/server/dal'
+import { apiRead, requireUser } from '@/lib/server/dal'
 
 export const metadata: Metadata = { title: 'Perfil y apariencia' }
 
 /** S11 — Perfil, contraseña, apariencia y sesiones. */
 export default async function ProfilePage() {
   const user = await requireUser()
+  const me = await apiRead<{ email_notify: boolean; email_digest: boolean }>('/auth/me/')
+  const emailPrefs = me.ok
+    ? { email_notify: me.data.email_notify, email_digest: me.data.email_digest }
+    : { email_notify: true, email_digest: true }
   return (
     <>
       <PageBar title="Perfil y apariencia" meta={user.email} />
@@ -26,6 +31,9 @@ export default async function ProfilePage() {
         </Card>
         <Card label="Avisos" title="Avisos en este dispositivo" description="Notificaciones del celular o la computadora, como las de otras apps.">
           <PushToggle />
+        </Card>
+        <Card label="Avisos" title="Avisos por email" description={`Llegan a ${user.email}.`}>
+          <EmailPrefs initial={emailPrefs} />
         </Card>
         <Card label="Integraciones" title="Calendario" description="Tus tareas con vencimiento en Google Calendar, Outlook o Apple Calendar.">
           <CalendarFeed />

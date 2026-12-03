@@ -19,7 +19,7 @@ class UserPublicSerializer(serializers.ModelSerializer):
 class MeSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ['id', 'email', 'full_name', 'date_joined']
+        fields = ['id', 'email', 'full_name', 'date_joined', 'email_notify', 'email_digest']
         read_only_fields = ['id', 'email', 'date_joined']
 
 

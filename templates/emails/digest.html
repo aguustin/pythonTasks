@@ -1,0 +1,17 @@
+{% extends "emails/base.html" %}
+{% block content %}
+<h1 style="margin:0 0 16px;font-family:'Space Grotesk',Segoe UI,Arial,sans-serif;font-size:22px;font-weight:600;">Tu resumen de hoy</h1>
+<p style="margin:0;">Hola, {{ name }}.</p>
+{% if overdue %}
+<h2 style="margin:20px 0 8px;font-size:15px;font-weight:600;color:#B91C1C;">Vencidas ({{ overdue|length }})</h2>
+{% for t in overdue %}<p style="margin:0 0 8px;"><a href="{{ t.url }}" style="color:#1D4ED8;text-decoration:none;font-weight:600;">{{ t.title }}</a><br><span style="font-size:13px;color:#4B5563;">{{ t.project }} · venció el {{ t.due_date|date:"j/n" }}</span></p>{% endfor %}
+{% endif %}
+{% if due_today %}
+<h2 style="margin:20px 0 8px;font-size:15px;font-weight:600;">Vencen hoy ({{ due_today|length }})</h2>
+{% for t in due_today %}<p style="margin:0 0 8px;"><a href="{{ t.url }}" style="color:#1D4ED8;text-decoration:none;font-weight:600;">{{ t.title }}</a><br><span style="font-size:13px;color:#4B5563;">{{ t.project }}</span></p>{% endfor %}
+{% endif %}
+{% if more %}<p style="margin:8px 0 0;font-size:13px;color:#4B5563;">Y {{ more }} más.</p>{% endif %}
+{% if unread %}<p style="margin:20px 0 0;">Tenés <strong>{{ unread }}</strong> aviso{{ unread|pluralize }} sin leer en las últimas 24 horas.</p>{% endif %}
+{% include "emails/_button.html" with url=my_tasks_url label="Ver mis tareas" %}
+{% endblock %}
+{% block footer_note %}<p style="margin:0;">Podés apagar el resumen diario en tu perfil.</p>{% endblock %}
