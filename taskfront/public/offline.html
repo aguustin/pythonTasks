@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sin conexión · Projects</title>
+  <meta name="theme-color" content="#0A0B0D">
+  <style>
+    :root { color-scheme: light dark; --bg: #F8FAFC; --fg: #0F172A; --muted: #475569; --btn: #2563EB; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #0A0B0D; --fg: #F8FAFC; --muted: #94A3B8; } }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
+      background: var(--bg); color: var(--fg); font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 360px; text-align: center; }
+    img { width: 56px; height: 56px; border-radius: 14px; }
+    h1 { font-size: 20px; margin: 20px 0 8px; }
+    p { margin: 0 0 24px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    button { font: inherit; font-size: 14px; font-weight: 600; color: #fff; background: var(--btn);
+      border: 0; border-radius: 8px; padding: 10px 18px; cursor: pointer; min-height: 40px; }
+    button:hover { background: #1D4ED8; }
+    button:focus-visible { outline: 2px solid #60A5FA; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="/pwa/icon-192.png" alt="">
+    <h1>Sin conexión</h1>
+    <p>No hay internet en este momento. Cuando vuelva la conexión, tocá «Reintentar» para seguir donde estabas.</p>
+    <button type="button" onclick="location.reload()">Reintentar</button>
+  </main>
+</body>
+</html>

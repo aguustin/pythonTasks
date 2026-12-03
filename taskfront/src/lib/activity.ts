@@ -85,6 +85,7 @@ export function activityText(a: Pick<Activity, 'verb' | 'verb_display' | 'data'>
     case 'task_deleted': return `eliminó la tarea ${t}`
     case 'attachment_added': return inTask ? `adjuntó ${quoted(d.name)}` : `adjuntó ${quoted(d.name)} en ${t}`
     case 'attachment_removed': return inTask ? `quitó el adjunto ${quoted(d.name)}` : `quitó el adjunto ${quoted(d.name)} de ${t}`
+    case 'tasks_imported': return `importó ${d.count} ${d.count === 1 ? 'tarea' : 'tareas'}`
     case 'comment_added': return inTask ? 'comentó' : `comentó en ${t}`
     default: return a.verb_display.toLowerCase()
   }

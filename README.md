@@ -139,6 +139,7 @@ servidor de Next.js (BFF) dentro de una cookie httpOnly; el navegador nunca los 
 | GET | `organizations/{id}/home/` | miembro · panel de Inicio: mis contadores, próximas tareas y (propietario/admin/líder) resumen de proyectos y carga por persona |
 | GET | `organizations/{id}/reports/?weeks=4\|8\|12\|26&board=` | miembro · completadas y creadas por semana; totales, `projects` y `people` con abiertas, vencidas, resolución (días de creación a terminada: `median_days`, `p85_days`) y `on_time_rate`; solo proyectos que ve |
 | GET | `organizations/{id}/reports/completed/?weeks=&board=` | miembro · detalle de completadas del período (para exportar a CSV; máx. 5000) |
+| GET | `organizations/{id}/workload/?board=&team=[&person=]` | miembro · carga del equipo: tareas abiertas por persona y vencimiento (vencidas, esta semana, próxima, más adelante, sin fecha) en proyectos activos que ve; con `person` (0 = sin responsable), sus tareas (máx. 200) |
 | GET | `organizations/{id}/audit/?category=org\|member\|invitation\|team\|project&actor=&q=` | admin · auditoría (paginada); aplica la retención antes de listar |
 | GET/POST · DELETE | `me/calendar/` | yo · mi enlace de calendario iCal (POST lo regenera, DELETE lo desactiva) |
 | GET | `calendar/{token}.ics` | sin sesión (enlace secreto) · mis tareas abiertas con vencimiento; el frontend lo publica en `/ical/{token}.ics` |
@@ -182,6 +183,7 @@ El link de invitación es `{FRONTEND_URL}/invitacion/{token}`.
 | POST | `tasks/{id}/dependencies/` | editor · `{blocked_by: id}` (misma tarjeta del proyecto, sin ciclos) |
 | DELETE | `tasks/{id}/dependencies/{blocker_id}/` | editor |
 | POST | `tasks/{id}/subtasks/` | editor · `{title}` → subtarea (un solo nivel) al final de la madre, en la primera columna sin terminar |
+| POST | `boards/{id}/import/` | editor · `multipart` con `file` (.xlsx o CSV, hasta 5 MB y 1000 filas), `mapping` (JSON `{campo: índice de columna}`, opcional) y `commit=1` para crear; sin `commit`, vista previa con correspondencia sugerida y avisos por fila. Todo o nada; no dispara avisos ni automatizaciones |
 | GET/POST | `tasks/{id}/attachments/` | lector / editor o responsable · `multipart` con `file` (hasta `MAX_UPLOAD_ATTACHMENT_MB`, 20 por tarea; fotos, PDF, Office, texto, CSV) |
 | GET | `attachments/{id}/download/?inline=1` | lector · el frontend lo publica en `/adjuntos/{id}` (nunca se expone la URL del almacenamiento; sin caché) |
 | DELETE | `attachments/{id}/` | quien lo subió o editor · borra también el archivo |
@@ -200,6 +202,7 @@ El link de invitación es `{FRONTEND_URL}/invitacion/{token}`.
 | GET | `notifications/?organization={id}[&unread=true]` | mis avisos (paginado) en proyectos que hoy puedo ver |
 | GET | `notifications/unread-count/?organization={id}` | `{count}` |
 | POST | `notifications/{id}/read/` · `notifications/read-all/?organization={id}` | marcar como leídos |
+| GET/POST/DELETE | `notifications/push/[?endpoint=]` | avisos push en este dispositivo: `{enabled, public_key, mine}` · activar `{endpoint, keys: {p256dh, auth}}` (solo servicios push conocidos, por HTTPS) · desactivar `{endpoint}` |
 | GET | `search/?organization={id}&q=texto` | miembro · búsqueda global (mín. 2 letras): proyectos (5) y tareas (12) de proyectos visibles y no archivados; tareas abiertas primero |
 | GET | `my-tasks/` | mis tareas asignadas, en todas mis organizaciones (incluye `board_title`, `board_color`, `column_name`, `is_done`) |
 
@@ -266,6 +269,9 @@ en Resend). Sin `SECRET_KEY` la app no arranca. `CORS_ALLOWED_ORIGINS` queda vac
 llama a la API.
 Si no se configura Cloudinary (`CLOUD_NAME`, `CLOUD_API_KEY`, `CLOUD_API_SECRET`) las imágenes
 se guardan en disco.
+Avisos push: generar las claves una vez con `python manage.py generar_claves_push` y cargar
+`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` y `VAPID_SUBJECT`. Sin claves, la app funciona igual pero sin push.
+Si se cambian las claves, cada dispositivo tiene que volver a activar los avisos.
 
 ## Despliegue
 

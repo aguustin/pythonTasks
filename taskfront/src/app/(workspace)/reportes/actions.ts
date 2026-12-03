@@ -43,3 +43,24 @@ export async function exportCompletedCsv(weeks: number, board: number | null): P
   ].map(cell).join(';'))
   return { ok: true, data: { csv: `﻿${[header.map(cell).join(';'), ...lines].join('\r\n')}\r\n`, count: res.data.length } }
 }
+
+export type WorkloadTask = {
+  id: number
+  title: string
+  due_date: string | null
+  priority: Priority
+  column: string
+  board: { id: number; title: string; color: string }
+  bucket: 'overdue' | 'this_week' | 'next_week' | 'later' | 'no_date'
+}
+
+/** Tareas abiertas de una persona (0 = sin responsable), con los filtros de la carga. */
+export async function getWorkloadTasks(person: number, board: number | null, team: number | null): Promise<ActionResult<WorkloadTask[]>> {
+  const ok = (n: number | null) => n === null || (Number.isInteger(n) && n > 0)
+  if (!Number.isInteger(person) || person < 0 || !ok(board) || !ok(team)) return { ok: false, error: 'Filtro inválido.' }
+  const org = await requireActiveOrganization()
+  const q = [`person=${person}`, board ? `board=${board}` : '', team ? `team=${team}` : ''].filter(Boolean).join('&')
+  const res = await apiAction<{ tasks: WorkloadTask[] }>(`/organizations/${org.id}/workload/?${q}`, 'GET')
+  if (!res.ok) return failure(res)
+  return { ok: true, data: res.data.tasks }
+}

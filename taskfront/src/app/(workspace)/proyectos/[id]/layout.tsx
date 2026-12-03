@@ -1,5 +1,6 @@
 import { AccessBadge, ProgressBar } from '@/components/projects/ProjectBits'
 import { DuplicateProject } from '@/components/projects/DuplicateProject'
+import { ImportTasks } from '@/components/projects/ImportTasks'
 import { ArchivedBanner } from '@/components/projects/ProjectSettings'
 import { PageBar } from '@/components/ui/PageHeader'
 import { canCreateProjects } from '@/lib/permissions'
@@ -30,6 +31,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<'/
               <ProgressBar project={project} width="w-20" showCount />
               <AccessBadge project={project} />
             </span>
+            {!project.archived_at && project.my_role !== 'viewer' && <ImportTasks projectId={project.id} />}
             {canCreateProjects(org) && <DuplicateProject projectId={project.id} title={project.title} isLeader={isLeader(project)} />}
           </>
         }

@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 
 import { Brand } from '@/components/brand/Brand'
+import { PushGuard } from '@/components/notifications/PushControls'
 import { ToastProvider } from '@/components/ui/Toast'
 import type { OrgRole } from '@/lib/labels'
 
@@ -111,6 +112,7 @@ export function AppShell({ user, meId, organizations, activeOrgId, projects, mor
     // dibujan fuera del contenido, para que queden por encima de la barra y no la tapen.
     <div className="[--bottom-bar:calc(3.5rem+env(safe-area-inset-bottom))] lg:[--bottom-bar:0px]">
     <ToastProvider>
+      <PushGuard />
       <div className="min-h-dvh bg-bg">
         <a href="#contenido" className="sr-only z-50 rounded-[var(--radius-sm)] bg-accent px-3 py-2 text-on-accent focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
           Saltar al contenido

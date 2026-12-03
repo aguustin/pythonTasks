@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      // El service worker se revisa en cada carga, para que una versión nueva llegue enseguida.
+      { source: '/sw.js', headers: [{ key: 'Cache-Control', value: 'no-cache' }, { key: 'Content-Type', value: 'application/javascript; charset=utf-8' }] },
       // El token de recuperación viaja en la URL: que no se filtre por Referer.
       { source: '/restablecer-contrasena/:token*', headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }] },
     ]

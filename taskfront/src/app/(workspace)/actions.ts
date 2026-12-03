@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation'
 
-import { errorsFrom, safeToken, secret, text, type FormState } from '@/lib/forms'
+import { errorsFrom, failure, safeToken, secret, text, type FormState } from '@/lib/forms'
 import { apiAction, getOrganizations, LOGIN, setActiveOrganization } from '@/lib/server/dal'
 import { djangoFetch } from '@/lib/server/django'
 import { clearSession, clientIp, readSession, sessionFromTokens, writeSession } from '@/lib/server/session'
@@ -88,4 +88,32 @@ export async function changePassword(_prev: FormState, form: FormData): Promise<
   const session = await readSession()
   if (session) await writeSession(sessionFromTokens(res.data.tokens, session.user))
   return { success: 'Cambiamos tu contraseña y cerramos las sesiones en tus otros dispositivos.' }
+}
+
+// ── Avisos push en este dispositivo ──────────────────────────────────────────
+
+export type PushConfig = { enabled: boolean; public_key: string; mine: boolean }
+
+/** Configuración de push; con `endpoint`, además dice si ese dispositivo está a nombre de esta persona. */
+export async function getPushConfig(endpoint?: string | null): Promise<PushConfig> {
+  const q = typeof endpoint === 'string' && endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : ''
+  const res = await apiAction<PushConfig>(`/notifications/push/${q}`, 'GET')
+  return res.ok ? res.data : { enabled: false, public_key: '', mine: false }
+}
+
+type PushKeys = { endpoint: string; keys: { p256dh: string; auth: string } }
+
+/** Guarda la suscripción del navegador. Devuelve un mensaje de error o null. */
+export async function savePushSubscription(sub: PushKeys): Promise<string | null> {
+  if (typeof sub?.endpoint !== 'string' || typeof sub.keys?.p256dh !== 'string' || typeof sub.keys?.auth !== 'string') {
+    return 'Datos del dispositivo inválidos.'
+  }
+  const res = await apiAction('/notifications/push/', 'POST', { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } })
+  if (res.ok) return null
+  return failure(res).error || 'No se pudieron activar los avisos.'
+}
+
+export async function removePushSubscription(endpoint: string): Promise<void> {
+  if (typeof endpoint !== 'string' || !endpoint) return
+  await apiAction('/notifications/push/', 'DELETE', { endpoint })
 }

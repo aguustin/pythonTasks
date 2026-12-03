@@ -36,3 +36,24 @@ class Notification(models.Model):
 
     def __str__(self):
         return f'{self.recipient_id} · {self.verb} · {self.task_id}'
+
+
+class PushSubscription(models.Model):
+    """
+    Un dispositivo (navegador o app instalada) que recibe avisos push. El `endpoint` es único:
+    si otra persona inicia sesión en el mismo navegador y activa los avisos, pasa a ser suya.
+    `session_version` ata la suscripción a las sesiones vigentes: "cerrar todas las sesiones" o
+    cambiar la contraseña la desactiva.
+    """
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='push_subscriptions')
+    endpoint = models.URLField(max_length=1000, unique=True)
+    p256dh = models.CharField(max_length=200)
+    auth = models.CharField(max_length=100)
+    session_version = models.PositiveIntegerField(default=0)
+    user_agent = models.CharField(max_length=200, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_success_at = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f'{self.user_id} · {self.endpoint[:40]}'

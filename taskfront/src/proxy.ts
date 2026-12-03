@@ -29,6 +29,8 @@ function contentSecurityPolicy(nonce: string) {
     "img-src 'self' blob: data: https://res.cloudinary.com",
     "font-src 'self'",
     "connect-src 'self'",
+    "worker-src 'self'", // service worker (con 'strict-dynamic', script-src no alcanza)
+    "manifest-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -95,5 +97,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|brand/|robots.txt).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|brand/|pwa/|sw.js|offline.html|manifest.webmanifest|robots.txt).*)'],
 }

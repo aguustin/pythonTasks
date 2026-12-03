@@ -12,6 +12,8 @@ import { colorVars } from '@/lib/palette'
 import { requireActiveOrganization } from '@/lib/server/organization'
 import { getReport, WEEK_OPTIONS } from '@/lib/server/reports'
 
+import { REPORT_TABS } from './tabs'
+
 export const metadata: Metadata = { title: 'Reportes' }
 
 const days = (n: number | null) => (n === null ? '—' : `${n.toLocaleString('es-AR', { maximumFractionDigits: 1 })} d`)
@@ -50,7 +52,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageBar title="Reportes" meta={`${org.name} · del ${formatDate(`${report.from}T12:00:00Z`)} al ${formatDate(`${report.to}T12:00:00Z`)}`}
+      <PageBar title="Reportes" tabs={REPORT_TABS} activeTab="resumen" meta={`${org.name} · del ${formatDate(`${report.from}T12:00:00Z`)} al ${formatDate(`${report.to}T12:00:00Z`)}`}
         actions={<ReportControls weeks={weeks} board={board} boards={report.boards} />} />
       <PageBody className="max-w-6xl space-y-5">
         {report.boards.length === 0 ? (

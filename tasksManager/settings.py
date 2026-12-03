@@ -176,6 +176,11 @@ CLOUDINARY_STORAGE = {
 MAX_UPLOAD_IMAGE_MB = 5
 MAX_UPLOAD_ATTACHMENT_MB = int(os.environ.get('MAX_UPLOAD_ATTACHMENT_MB', '10'))
 
+# Avisos push (Web Push). Generar con: python manage.py generar_claves_push. Sin claves, no hay push.
+VAPID_PUBLIC_KEY = os.environ.get('VAPID_PUBLIC_KEY', '')
+VAPID_PRIVATE_KEY = os.environ.get('VAPID_PRIVATE_KEY', '')
+VAPID_SUBJECT = os.environ.get('VAPID_SUBJECT', 'mailto:soporte@velatrix.com')
+
 # -----------------------------------------------------------------------------
 # CORS
 # -----------------------------------------------------------------------------

@@ -3,8 +3,10 @@ from rest_framework.routers import SimpleRouter
 
 from boards import views
 from boards.attachments import AttachmentView, TaskAttachmentsView
+from boards.importer import BoardImportView
 from boards.reports import ReportCompletedView, ReportView
 from boards.search import SearchView
+from boards.workload import WorkloadView
 
 router = SimpleRouter()
 router.register('boards', views.BoardViewSet, basename='board')
@@ -56,5 +58,7 @@ urlpatterns = router.urls + [
     path('organizations/<int:org_pk>/home/', views.HomeView.as_view(), name='org-home'),
     path('organizations/<int:org_pk>/reports/', ReportView.as_view(), name='org-reports'),
     path('organizations/<int:org_pk>/reports/completed/', ReportCompletedView.as_view(), name='org-reports-completed'),
+    path('boards/<int:board_pk>/import/', BoardImportView.as_view(), name='board-import'),
+    path('organizations/<int:org_pk>/workload/', WorkloadView.as_view(), name='org-workload'),
     path('organizations/<int:org_pk>/activity/', views.OrganizationActivityView.as_view(), name='org-activity'),
 ]

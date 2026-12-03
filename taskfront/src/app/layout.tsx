@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Inter, JetBrains_Mono, Space_Grotesk } from 'next/font/google'
 import { headers } from 'next/headers'
 
+import { PwaSetup } from '@/components/shell/PwaSetup'
 import { ThemeSync } from '@/components/theme/ThemeSync'
 import { PRODUCT } from '@/lib/labels'
 import { THEME_BOOT_SCRIPT } from '@/lib/theme'
@@ -16,7 +17,8 @@ const jetbrainsMono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-jet
 export const metadata: Metadata = {
   title: { default: `${PRODUCT.family} · ${PRODUCT.edition}`, template: `%s · ${PRODUCT.edition}` },
   description: PRODUCT.descriptor,
-  icons: { icon: '/brand/velatrix-icon.png', apple: '/brand/velatrix-icon.png' },
+  icons: { icon: '/brand/velatrix-icon.png', apple: '/pwa/apple-touch-icon.png' },
+  appleWebApp: { capable: true, title: PRODUCT.edition, statusBarStyle: 'default' },
   robots: { index: false, follow: false },
 }
 
@@ -42,6 +44,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body>
         <ThemeSync />
+        <PwaSetup />
         {children}
       </body>
     </html>

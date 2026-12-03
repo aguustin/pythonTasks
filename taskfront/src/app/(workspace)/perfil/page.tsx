@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 
 import { logout, logoutEverywhere } from '@/app/(workspace)/actions'
 import { CalendarFeed } from '@/components/integrations/CalendarFeed'
+import { LogoutForm, PushToggle } from '@/components/notifications/PushControls'
 import { ThemeChoice } from '@/components/theme/ThemeChoice'
 import { Button } from '@/components/ui/Button'
 import { Card, PageBar, PageBody } from '@/components/ui/PageHeader'
@@ -23,6 +24,9 @@ export default async function ProfilePage() {
         <Card label="Apariencia" title="Tema" description="Se guarda en este dispositivo y solo para Projects.">
           <ThemeChoice />
         </Card>
+        <Card label="Avisos" title="Avisos en este dispositivo" description="Notificaciones del celular o la computadora, como las de otras apps.">
+          <PushToggle />
+        </Card>
         <Card label="Integraciones" title="Calendario" description="Tus tareas con vencimiento en Google Calendar, Outlook o Apple Calendar.">
           <CalendarFeed />
         </Card>
@@ -31,12 +35,12 @@ export default async function ProfilePage() {
         </Card>
         <Card label="Seguridad" title="Sesiones" description="Si usaste Projects en un dispositivo compartido o lo perdiste, cerrá todas las sesiones.">
           <div className="flex flex-wrap gap-3">
-            <form action={logout}>
+            <LogoutForm action={logout}>
               <Button type="submit" variant="secondary">Cerrar sesión en este dispositivo</Button>
-            </form>
-            <form action={logoutEverywhere}>
+            </LogoutForm>
+            <LogoutForm action={logoutEverywhere}>
               <Button type="submit" variant="danger">Cerrar sesión en todos los dispositivos</Button>
-            </form>
+            </LogoutForm>
           </div>
         </Card>
       </PageBody>

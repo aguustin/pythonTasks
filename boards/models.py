@@ -397,6 +397,7 @@ class Activity(models.Model):
         COMMENT_ADDED = 'comment_added', 'Comentó una tarea'
         ATTACHMENT_ADDED = 'attachment_added', 'Adjuntó un archivo'
         ATTACHMENT_REMOVED = 'attachment_removed', 'Quitó un adjunto'
+        TASKS_IMPORTED = 'tasks_imported', 'Importó tareas'
 
     board = models.ForeignKey(Board, on_delete=models.CASCADE, related_name='activity')
     task = models.ForeignKey(Task, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
