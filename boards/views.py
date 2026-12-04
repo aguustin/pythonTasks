@@ -49,7 +49,7 @@ from boards.serializers import (
     TaskSummarySerializer,
 )
 from workspaces.access import require_can_create_projects, require_membership
-from workspaces import audit
+from workspaces import audit, plans
 from workspaces.models import AuditEvent, Team
 
 # De más urgente a menos urgente (para ordenar "Mis tareas" e Inicio).
@@ -324,7 +324,8 @@ class BoardActivityView(BoardScopedMixin, generics.ListAPIView):
     serializer_class = ActivitySerializer
 
     def get_queryset(self):
-        qs = Activity.objects.filter(board=self.board).select_related('actor', 'board')
+        qs = plans.limit_history(Activity.objects.filter(board=self.board).select_related('actor', 'board'),
+                                 self.board.organization)
         task = self.request.query_params.get('task')
         if task:
             if not task.isdigit():
@@ -395,6 +396,7 @@ class BoardTeamViewSet(BoardScopedMixin, viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         self.require(BoardRole.ADMIN)
+        plans.require_feature(self.board.organization, plans.TEAMS)
         access = serializer.save(board=self.board)
         services.log(self.board, self.request.user, Activity.Verb.MEMBER_ADDED,
                      user=f'el equipo {access.team.name}', role=access.role)
@@ -458,6 +460,7 @@ class AutomationViewSet(BoardScopedMixin, viewsets.ModelViewSet):
     def perform_create(self, serializer):
         self.require(BoardRole.ADMIN)
         require_writable(self.board)
+        plans.check_new_automation(self.board)
         if AutomationRule.objects.filter(board=self.board).count() >= AutomationRule.MAX_PER_BOARD:
             raise ValidationError(f'Un proyecto puede tener hasta {AutomationRule.MAX_PER_BOARD} automatizaciones.')
         serializer.save(board=self.board, created_by=self.request.user)
@@ -515,6 +518,7 @@ class CustomFieldViewSet(BoardScopedMixin, viewsets.ModelViewSet):
     def perform_create(self, serializer):
         self.require(BoardRole.ADMIN)
         require_writable(self.board)
+        plans.require_feature(self.board.organization, plans.CUSTOM_FIELDS)
         count = CustomField.objects.filter(board=self.board).count()
         if count >= CustomField.MAX_PER_BOARD:
             raise ValidationError(f'Un proyecto puede tener hasta {CustomField.MAX_PER_BOARD} campos.')
@@ -948,13 +952,14 @@ class OrganizationActivityView(generics.ListAPIView):
 
     def get_queryset(self):
         org_pk = self.kwargs['org_pk']
-        require_membership(self.request.user, org_pk)
+        membership = require_membership(self.request.user, org_pk)
         boards = filter_by_team(self.request, org_pk, visible_boards(self.request.user).filter(organization_id=org_pk))
         params = self.request.query_params
         board, actor = params.get('board', ''), params.get('actor', '')
         if board.isdigit():
             boards = boards.filter(pk=int(board))  # solo si lo ve: si no, queda vacío
-        qs = Activity.objects.filter(board__in=boards).select_related('actor', 'board')
+        qs = plans.limit_history(Activity.objects.filter(board__in=boards).select_related('actor', 'board'),
+                                 membership.organization)
         if actor.isdigit():
             qs = qs.filter(actor_id=int(actor))
         return qs

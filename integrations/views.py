@@ -12,9 +12,9 @@ from integrations.feed import build_ics
 from integrations.models import CalendarFeed, Webhook
 from integrations.serializers import WebhookSerializer
 from integrations.webhooks import ping
-from workspaces import audit
+from workspaces import audit, plans
 from workspaces.access import require_manager, require_membership
-from workspaces.models import AuditEvent
+from workspaces.models import AuditEvent, Organization
 
 
 class CalendarFeedView(APIView):
@@ -79,6 +79,9 @@ class WebhookViewSet(viewsets.ModelViewSet):
         return {**super().get_serializer_context(), 'org_id': int(self.kwargs['org_pk'])}
 
     def create(self, request, *args, **kwargs):
+        org = Organization.objects.get(pk=kwargs['org_pk'])
+        plans.require_writable(org)
+        plans.require_feature(org, plans.WEBHOOKS)
         if Webhook.objects.filter(organization_id=kwargs['org_pk']).count() >= Webhook.MAX_PER_ORG:
             raise ValidationError(f'Una organización puede tener hasta {Webhook.MAX_PER_ORG} webhooks.')
         serializer = self.get_serializer(data=request.data)
@@ -93,6 +96,7 @@ class WebhookViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def test(self, request, org_pk=None, pk=None):
+        plans.require_feature(Organization.objects.get(pk=org_pk), plans.WEBHOOKS)
         hook = self.get_object()
         code, error = ping(hook)
         hook.refresh_from_db()

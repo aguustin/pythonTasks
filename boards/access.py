@@ -20,6 +20,7 @@ from django.db.models import Q
 from rest_framework.exceptions import NotFound, PermissionDenied
 
 from boards.models import ROLE_RANK, Board, BoardMember, BoardRole, BoardTeam
+from workspaces import plans
 from workspaces.models import ORG_MANAGER_ROLES, Membership, OrgRole
 
 
@@ -144,6 +145,7 @@ def require_writable(board):
     """Un proyecto archivado es de solo lectura (lo aplica la API, no solo la interfaz)."""
     if board.archived_at is not None:
         raise PermissionDenied(ARCHIVED)
+    plans.require_writable(board.organization)  # pago vencido: solo lectura
 
 
 def access_impact(board, *, visibility=None, remove_user_ids=(), org_role_overrides=None):

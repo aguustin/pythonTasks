@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     'boards',
     'notifications',
     'integrations',
+    'billing',
 ]
 if CLOUDINARY_ENABLED:
     INSTALLED_APPS += ['cloudinary_storage', 'cloudinary']
@@ -133,6 +134,12 @@ TESTING = len(sys.argv) > 1 and sys.argv[1] == 'test'
 if TESTING:
     # Hash rápido solo para tests (el de producción es lento a propósito).
     PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher']
+
+# Plan de las organizaciones nuevas (workspaces.plans). En los tests, Empresa: así cada test prueba
+# su función sin chocar con límites; los límites se prueban en tests/test_plans.py.
+DEFAULT_ORG_PLAN = 'enterprise' if TESTING else os.environ.get('DEFAULT_ORG_PLAN', 'free')
+# Días de prueba gratis del plan Equipo para las organizaciones nuevas (0 = sin prueba; en tests, sin prueba).
+TRIAL_DAYS = 0 if TESTING else int(os.environ.get('TRIAL_DAYS', '30'))
 
 # -----------------------------------------------------------------------------
 # Internacionalización
@@ -271,3 +278,21 @@ PASSWORD_RESET_MINUTES = 60
 # -----------------------------------------------------------------------------
 BOARD_MAX_COLUMNS = 6
 INVITATION_EXPIRATION_DAYS = 7
+
+# -----------------------------------------------------------------------------
+# Cobro de planes con Mercado Pago (billing). Sin MP_ACCESS_TOKEN el cobro queda desactivado.
+# Las credenciales de prueba (TEST- o APP_USR-, según la cuenta) = sandbox. La clave secreta del webhook se copia del panel de
+# Mercado Pago (Tus integraciones → Webhooks) y la URL a configurar es <API>/api/v1/billing/mercadopago/webhook/.
+# -----------------------------------------------------------------------------
+MP_ACCESS_TOKEN = os.environ.get('MP_ACCESS_TOKEN', '')
+MP_WEBHOOK_SECRET = os.environ.get('MP_WEBHOOK_SECRET', '')
+MP_API_URL = os.environ.get('MP_API_URL', 'https://api.mercadopago.com').rstrip('/')
+# Cotización para pasar los precios de referencia (USD) a pesos. Vacía = cobro desactivado.
+BILLING_USD_ARS = float(os.environ.get('BILLING_USD_ARS', '0') or 0)
+# Meses que se cobran en el plan anual (10 = dos meses gratis).
+# Desarrollo sin Mercado Pago: elegir un plan lo activa al instante, sin cobrar (nunca en producción:
+# exige DEBUG y que no haya MP_ACCESS_TOKEN). Usa una cotización de ejemplo si falta BILLING_USD_ARS.
+BILLING_SIMULATE = DEBUG and not TESTING and not MP_ACCESS_TOKEN and os.environ.get('BILLING_SIMULATE', 'True') == 'True'
+BILLING_ANNUAL_MONTHS = int(os.environ.get('BILLING_ANNUAL_MONTHS', '10'))
+# Días de aviso antes de que rija un aumento de precio en las suscripciones activas.
+BILLING_PRICE_NOTICE_DAYS = int(os.environ.get('BILLING_PRICE_NOTICE_DAYS', '30'))

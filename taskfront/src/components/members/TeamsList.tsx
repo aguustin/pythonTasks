@@ -30,7 +30,7 @@ const input = 'h-9 min-w-0 rounded-[var(--radius-field)] border border-input-bor
  * Los gestionan propietarios y administradores. Sacar a alguien o borrar un equipo puede quitarle
  * el acceso a proyectos (y sus asignaciones ahí): por eso se confirma y no hay "Deshacer".
  */
-export function TeamsList({ teams, people, canManage }: { teams: TeamItem[]; people: Person[]; canManage: boolean }) {
+export function TeamsList({ teams, people, canManage, canCreate = true }: { teams: TeamItem[]; people: Person[]; canManage: boolean; canCreate?: boolean }) {
   const toast = useToast()
   const [pending, startTransition] = useTransition()
   const [name, setName] = useState('')
@@ -45,7 +45,7 @@ export function TeamsList({ teams, people, canManage }: { teams: TeamItem[]; peo
 
   return (
     <div className="space-y-4">
-      {canManage && (
+      {canManage && canCreate && (
         <form className="flex max-w-md gap-2" onSubmit={(e) => {
           e.preventDefault()
           if (!name.trim()) return

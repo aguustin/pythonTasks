@@ -24,6 +24,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from workspaces import plans
 from boards import services
 from boards.access import BoardRole, board_role
 from boards.models import Activity, Category, Label, Priority, Task
@@ -299,6 +300,7 @@ class BoardImportView(BoardScopedMixin, APIView):
 
     def post(self, request, board_pk):
         self.require(BoardRole.EDITOR)
+        plans.require_feature(self.board.organization, plans.IMPORT)
         upload = request.data.get('file')
         if upload is None or not hasattr(upload, 'read'):
             raise ValidationError({'file': 'Elegí un archivo.'})

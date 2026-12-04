@@ -1,10 +1,13 @@
 import { Users } from 'lucide-react'
 import type { Metadata } from 'next'
 
+import { PlanGate } from '@/components/plans/PlanGate'
 import { WorkloadControls, WorkloadTable } from '@/components/reports/Workload'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Card, PageBar, PageBody } from '@/components/ui/PageHeader'
 import { formatDate } from '@/lib/format'
+import { isManager } from '@/lib/permissions'
+import { hasFeature } from '@/lib/plans'
 import { requireActiveOrganization } from '@/lib/server/organization'
 import { getWorkload } from '@/lib/server/workload'
 
@@ -23,6 +26,14 @@ const id = (v: string | undefined) => {
  */
 export default async function WorkloadPage({ searchParams }: { searchParams: Promise<{ proyecto?: string; equipo?: string }> }) {
   const org = await requireActiveOrganization()
+  if (!hasFeature(org, 'workload')) {
+    return (
+      <>
+        <PageBar title="Reportes" tabs={REPORT_TABS} activeTab="carga" meta={org.name} />
+        <PageBody><PlanGate feature="workload" planName={org.plan_name} manager={isManager(org.my_role)} /></PageBody>
+      </>
+    )
+  }
   const q = await searchParams
   let board = id(q.proyecto)
   let team = id(q.equipo)

@@ -1,6 +1,8 @@
 import { redirect } from 'next/navigation'
 
+import { AccountBanner } from '@/components/plans/AccountBanner'
 import { AppShell } from '@/components/shell/AppShell'
+import { isReadOnly } from '@/lib/plans'
 import { apiRead, getActiveOrganization, getOrganizations, requireUser } from '@/lib/server/dal'
 import { getProjects } from '@/lib/server/projects'
 
@@ -26,8 +28,9 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
       projects={projects.slice(0, SIDEBAR_PROJECTS).map(({ id, title, color, tasks_done, tasks_total, is_favorite }) => ({ id, title, color, tasks_done, tasks_total, is_favorite }))}
       moreProjects={Math.max(0, projects.length - SIDEBAR_PROJECTS)}
       initialUnread={unread.ok ? unread.data.count : 0}
-      writableProjects={projects.filter((p) => p.my_role !== 'viewer').map(({ id, title }) => ({ id, title }))}
+      writableProjects={isReadOnly(active) ? [] : projects.filter((p) => p.my_role !== 'viewer').map(({ id, title }) => ({ id, title }))}
     >
+      <AccountBanner org={active} />
       {children}
     </AppShell>
   )

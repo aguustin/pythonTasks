@@ -4,6 +4,7 @@ from django.db.models import Max
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from workspaces import plans
 from boards.models import Category, CustomField, DEFAULT_COLUMNS, Activity, Board, BoardMember, BoardRole, ChecklistItem, Column, Label, Task
 
 
@@ -76,6 +77,8 @@ def archive_board(board, actor):
 
 def restore_board(board, actor):
     if board.archived_at is not None:
+        plans.require_writable(board.organization)
+        plans.check_new_project(board.organization)
         board.archived_at = None
         board.save(update_fields=['archived_at', 'updated_at'])
         log(board, actor, Activity.Verb.BOARD_RESTORED, title=board.title)
@@ -84,6 +87,8 @@ def restore_board(board, actor):
 
 @transaction.atomic
 def create_board(user, organization, **fields):
+    plans.require_writable(organization)
+    plans.check_new_project(organization)
     board = Board.objects.create(organization=organization, created_by=user, **fields)
     Column.objects.bulk_create(
         Column(board=board, position=i, **col) for i, col in enumerate(DEFAULT_COLUMNS)
@@ -251,6 +256,7 @@ def add_dependency(task, blocker, actor):
     """`task` queda bloqueada por `blocker`. Mismo proyecto, solo tarjetas, sin ciclos."""
     from rest_framework.exceptions import ValidationError
 
+    plans.require_feature(task.board.organization, plans.CUSTOM_FIELDS)
     if blocker.pk == task.pk:
         raise ValidationError({'blocked_by': 'Una tarea no puede bloquearse a sí misma.'})
     if task.parent_id or blocker.parent_id:
@@ -383,6 +389,8 @@ def duplicate_board(source, user, *, title, include_tasks=False, include_members
     """
     from boards.access import board_role
 
+    plans.require_writable(source.organization)
+    plans.check_new_project(source.organization)
     board = Board.objects.create(
         organization=source.organization, created_by=user, title=title, description=source.description,
         color=source.color, visibility=source.visibility, organization_role=source.organization_role,
@@ -396,7 +404,7 @@ def duplicate_board(source, user, *, title, include_tasks=False, include_members
     categories = {c.pk: Category.objects.create(board=board, name=c.name, color=c.color, position=c.position) for c in source.categories.all()}
     fields = {
         str(f.pk): str(CustomField.objects.create(board=board, name=f.name, kind=f.kind, options=f.options, position=f.position).pk)
-        for f in source.custom_fields.all()
+        for f in (source.custom_fields.all() if plans.has_feature(source.organization, plans.CUSTOM_FIELDS) else [])
     }
     BoardMember.objects.create(board=board, user=user, role=BoardRole.ADMIN)
     if include_members and board_role(user, source) == BoardRole.ADMIN:

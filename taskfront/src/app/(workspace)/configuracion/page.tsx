@@ -1,17 +1,19 @@
-import { ShieldCheck } from 'lucide-react'
+import { CreditCard, ShieldCheck } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
 import { RetentionSetting } from '@/components/audit/RetentionSetting'
 import { WebhooksManager } from '@/components/integrations/WebhooksManager'
+import { PlanNote } from '@/components/plans/PlanGate'
 import { RoleBadge } from '@/components/ui/Badges'
 import { Card, PageBar, PageBody } from '@/components/ui/PageHeader'
 import { DeleteOrganization, PROJECT_CREATION_LABELS, ProjectCreationSetting, RenameOrganizationForm } from '@/components/workspace/OrganizationSettings'
 import { retentionLabel } from '@/lib/audit'
 import { formatDate, plural } from '@/lib/format'
 import { isManager } from '@/lib/permissions'
+import { hasFeature, isReadOnly } from '@/lib/plans'
 import { getWebhooks } from '@/lib/server/integrations'
-import { requireActiveOrganization } from '@/lib/server/organization'
+import { getPlanSummary, requireActiveOrganization } from '@/lib/server/organization'
 import { getProjects } from '@/lib/server/projects'
 
 export const metadata: Metadata = { title: 'Configuración' }
@@ -20,7 +22,9 @@ export const metadata: Metadata = { title: 'Configuración' }
 export default async function SettingsPage() {
   const org = await requireActiveOrganization()
   const manager = isManager(org.my_role)
-  const [webhooks, projects] = manager ? await Promise.all([getWebhooks(org.id), getProjects(org.id)]) : [[], []]
+  const [webhooks, projects, plan] = manager
+    ? await Promise.all([getWebhooks(org.id), getProjects(org.id), getPlanSummary(org.id)])
+    : [[], [], null]
 
   return (
     <>
@@ -46,6 +50,14 @@ export default async function SettingsPage() {
           </dl>
         </Card>
 
+        {plan && (
+          <Card label="Suscripción" title={`Plan ${plan.plan.name}`}>
+            <Link href="/configuracion/plan" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent-text hover:underline">
+              <CreditCard aria-hidden size={15} /> Ver plan, uso y facturación
+            </Link>
+          </Card>
+        )}
+
         <Card label="Proyectos" title="Creación de proyectos"
           description={manager ? 'Quien crea un proyecto queda como su líder.' : 'Solo propietarios y administradores pueden cambiarlo.'}>
           {manager ? (
@@ -61,14 +73,16 @@ export default async function SettingsPage() {
         {manager && (
           <Card label="Seguridad" title="Auditoría y retención"
             description="La auditoría registra quién hizo qué con las personas, el acceso y los proyectos (también si después se borran).">
-            <Link href="/configuracion/auditoria" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent-text hover:underline">
-              <ShieldCheck aria-hidden size={15} /> Ver la auditoría
-            </Link>
+            {hasFeature(org, 'audit') ? (
+              <Link href="/configuracion/auditoria" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent-text hover:underline">
+                <ShieldCheck aria-hidden size={15} /> Ver la auditoría
+              </Link>
+            ) : <PlanNote feature="audit" />}
             <div className="mt-5 border-t border-border pt-4">
-              {org.my_role === 'owner' ? <RetentionSetting value={org.retention_days} /> : (
+              {org.my_role === 'owner' && hasFeature(org, 'retention') ? <RetentionSetting value={org.retention_days} /> : (
                 <dl className="grid gap-3 text-[13px] sm:grid-cols-[9rem_1fr]">
                   <dt className="text-subtle">Retención</dt>
-                  <dd className="font-medium">{retentionLabel(org.retention_days)} <span className="font-normal text-subtle">· la cambia un propietario</span></dd>
+                  <dd className="font-medium">{retentionLabel(org.retention_days)} <span className="font-normal text-subtle">· {hasFeature(org, 'retention') ? 'la cambia un propietario' : 'configurable en el plan Empresa'}</span></dd>
                 </dl>
               )}
             </div>
@@ -78,7 +92,20 @@ export default async function SettingsPage() {
         {manager && (
           <Card label="Integraciones" title="Webhooks"
             description="Avisan a otros sistemas (Zapier, Make, Slack, un ERP propio…) cuando pasa algo en las tareas de la organización.">
-            <WebhooksManager webhooks={webhooks} projects={projects.map(({ id, title }) => ({ id, title }))} />
+            {hasFeature(org, 'webhooks') && !isReadOnly(org) ? (
+              <WebhooksManager webhooks={webhooks} projects={projects.map(({ id, title }) => ({ id, title }))} />
+            ) : (
+              <div className="grid gap-3">
+                {isReadOnly(org) ? (
+                  <p className="text-[13px] text-muted">No se pueden cambiar mientras la organización está en solo lectura.</p>
+                ) : (
+                  <>
+                    {webhooks.length > 0 && <p className="text-[13px] text-muted">Tenés {webhooks.length} {webhooks.length === 1 ? 'webhook guardado' : 'webhooks guardados'}, pausados porque tu plan no incluye webhooks.</p>}
+                    <PlanNote feature="webhooks" />
+                  </>
+                )}
+              </div>
+            )}
           </Card>
         )}
 

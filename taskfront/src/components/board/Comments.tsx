@@ -146,7 +146,7 @@ export function Comments({ taskId, initial, loading, me, role, archived, today, 
           </div>
         </form>
       ) : (
-        <p className="mt-4 text-[12px] text-subtle">El proyecto está archivado: no se pueden agregar comentarios.</p>
+        <p className="mt-4 text-[12px] text-subtle">No se pueden agregar comentarios: el proyecto está archivado o la organización está en solo lectura.</p>
       )}
 
       <ConfirmDialog open={confirmDelete !== null} onClose={() => setConfirmDelete(null)} title="¿Eliminar el comentario?"

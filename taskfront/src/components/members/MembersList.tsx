@@ -20,7 +20,8 @@ export type MemberRow = { id: number; role: OrgRole; joined_at: string; user: { 
 
 type Pending = { type: 'role' | 'remove'; member: MemberRow } | null
 
-export function MembersList({ members, myRole, myUserId, organization }: {
+export function MembersList({ members, myRole, myUserId, organization, guests = true }: {
+  guests?: boolean
   members: MemberRow[]
   myRole: OrgRole
   myUserId: number
@@ -70,7 +71,7 @@ export function MembersList({ members, myRole, myUserId, organization }: {
       </div>
 
       {pending?.type === 'role' && (
-        <RoleDialog member={pending.member} myRole={myRole} onClose={() => setPending(null)} />
+        <RoleDialog member={pending.member} myRole={myRole} guests={guests} onClose={() => setPending(null)} />
       )}
       {pending?.type === 'remove' && (
         <RemoveDialog member={pending.member} organization={organization} onClose={() => setPending(null)} />
@@ -110,7 +111,7 @@ function useImpact(membershipId: number, change: { role: OrgRole } | { remove: t
   return state && state.key === key ? state : null
 }
 
-function RoleDialog({ member, myRole, onClose }: { member: MemberRow; myRole: OrgRole; onClose: () => void }) {
+function RoleDialog({ member, myRole, guests, onClose }: { member: MemberRow; myRole: OrgRole; guests: boolean; onClose: () => void }) {
   const toast = useToast()
   const [role, setRole] = useState<OrgRole>(member.role)
   const [error, setError] = useState<string | null>(null)
@@ -157,7 +158,7 @@ function RoleDialog({ member, myRole, onClose }: { member: MemberRow; myRole: Or
       }>
       <div className="space-y-4 text-sm">
         <Select label="Rol" name="role" value={role} onChange={(e) => setRole(e.target.value as OrgRole)}>
-          {assignableRoles(myRole).map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+          {assignableRoles(myRole).filter((r) => guests || r !== 'guest' || member.role === 'guest').map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
         </Select>
         {role === 'owner' && role !== member.role && (
           <Alert tone="info">Los propietarios pueden hacer todo, incluso eliminar la organización.</Alert>

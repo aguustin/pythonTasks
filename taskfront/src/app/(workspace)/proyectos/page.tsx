@@ -5,6 +5,7 @@ import { NewProjectButton } from '@/components/projects/NewProjectDialog'
 import { ProjectsTable } from '@/components/projects/ProjectsTable'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageBar, PageBody } from '@/components/ui/PageHeader'
+import { isReadOnly } from '@/lib/plans'
 import { canCreateProjects } from '@/lib/permissions'
 import { requireUser } from '@/lib/server/dal'
 import { getMembers, requireActiveOrganization } from '@/lib/server/organization'
@@ -21,7 +22,7 @@ export default async function ProjectsPage({ searchParams }: PageProps<'/proyect
     getProjects(org.id, true),
     org.my_role === 'guest' ? Promise.resolve([]) : getMembers(org.id), // los invitados no ven la lista
   ])
-  const canCreate = canCreateProjects(org) // D4
+  const canCreate = canCreateProjects(org) && !isReadOnly(org) // D4; pago vencido: solo lectura
   const projects = archived ? archivedList : active
   // Cualquier integrante puede crear proyectos (D4).
   const people = members.filter((m) => m.user.id !== user.id).map((m) => m.user)

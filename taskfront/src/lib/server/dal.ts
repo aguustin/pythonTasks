@@ -6,6 +6,7 @@ import { cache } from 'react'
 
 import { needsRefresh, type SessionUser } from '../session/codec.ts'
 import type { OrgRole } from '../labels.ts'
+import type { Account, PlanCode, PlanFeature } from '../plans.ts'
 import { ORG_COOKIE } from './config.ts'
 import { djangoFetch, refreshSession, type DjangoResult } from './django.ts'
 import { clearSession, clientIp, readSession, writeSession } from './session.ts'
@@ -80,6 +81,11 @@ export type Organization = {
   project_creation: 'members' | 'managers'
   /** Días que se guardan actividad, auditoría y avisos (null = sin límite). */
   retention_days: number | null
+  /** Plan de suscripción (workspaces/plans.py) y las funciones que incluye. */
+  plan: PlanCode
+  plan_name: string
+  plan_features: PlanFeature[]
+  account: Account
 }
 
 export const getOrganizations = cache(async (): Promise<Organization[]> => {

@@ -5,6 +5,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from workspaces.plans import PLAN_CHOICES, default_plan
+
 
 class Organization(models.Model):
     """Empresa, local o equipo. Un usuario puede pertenecer a varias."""
@@ -18,6 +20,16 @@ class Organization(models.Model):
     project_creation = models.CharField(
         'quién crea proyectos', max_length=10, choices=ProjectCreation.choices, default=ProjectCreation.MEMBERS,
     )
+    # Plan de suscripción (workspaces.plans). Lo cambia el cobro (incremento 2) o el admin de Django.
+    plan = models.CharField('plan', max_length=12, choices=PLAN_CHOICES, default=default_plan)
+    # Prueba gratis del plan (organizaciones nuevas): hasta esta fecha, si no pagó antes.
+    trial_ends_at = models.DateTimeField('fin de la prueba', null=True, blank=True)
+    # Pagado hasta (lo extiende cada cobro aprobado). Vacío y sin prueba = plan asignado a mano.
+    paid_until = models.DateTimeField('pagado hasta', null=True, blank=True)
+    # Canceló la suscripción: al terminar lo pagado pasa a Gratis (sin período de gracia).
+    cancel_at_period_end = models.BooleanField(default=False)
+    # Último aviso de cobro enviado por email (evita repetirlo): p. ej. "trial_ending:2026-12-30".
+    billing_notice = models.CharField(max_length=60, blank=True, default='')
     # Retención: días que se guardan la actividad, la auditoría y los avisos (None = sin límite).
     RETENTION_OPTIONS = (90, 180, 365, 730)
     retention_days = models.PositiveIntegerField('retención (días)', null=True, blank=True)
@@ -194,6 +206,8 @@ class AuditEvent(models.Model):
         PROJECT_MEMBER_REMOVED = 'project_member_removed', 'Quitó a alguien de un proyecto'
         ORG_WEBHOOK_CREATED = 'org_webhook_created', 'Creó un webhook'
         ORG_WEBHOOK_DELETED = 'org_webhook_deleted', 'Eliminó un webhook'
+        ORG_PLAN_CHANGED = 'org_plan_changed', 'Cambió el plan'
+        ORG_SUBSCRIPTION_CANCELLED = 'org_subscription_cancelled', 'Canceló la suscripción'
 
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name='audit_events')
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')

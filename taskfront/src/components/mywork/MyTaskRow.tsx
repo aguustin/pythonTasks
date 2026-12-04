@@ -92,7 +92,7 @@ export function MyTaskRow({ task, today, orgName }: { task: MyTask; today: strin
 
   return (
     <li data-my-task={task.id} className="flex items-start gap-3 px-4 py-2.5">
-      <button type="button" onClick={done ? reopen : complete} disabled={state === 'busy'}
+      <button type="button" onClick={done ? reopen : complete} disabled={state === 'busy' || task.read_only}
         aria-label={done ? `Reabrir ${task.title}` : `Marcar ${task.title} como hecha`} aria-pressed={done}
         title={done ? 'Reabrir' : 'Marcar como hecha'}
         className={`mt-0.5 grid size-[18px] shrink-0 place-items-center rounded-full border transition-colors ${

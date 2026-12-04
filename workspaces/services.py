@@ -2,12 +2,20 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from workspaces import plans
 from workspaces.models import Invitation, Membership, Organization, OrgRole
 
 
 @transaction.atomic
 def create_organization(user, name):
-    org = Organization.objects.create(name=name, created_by=user)
+    from datetime import timedelta
+
+    from django.conf import settings
+
+    extra = {}
+    if settings.TRIAL_DAYS:  # prueba gratis del plan Equipo
+        extra = {'plan': plans.TEAM, 'trial_ends_at': timezone.now() + timedelta(days=settings.TRIAL_DAYS)}
+    org = Organization.objects.create(name=name, created_by=user, **extra)
     Membership.objects.create(organization=org, user=user, role=OrgRole.OWNER)
     return org
 
@@ -83,6 +91,8 @@ def accept_invitation(token, user):
         raise PermissionDenied('Esta invitación es para otro email.')
     if Membership.objects.filter(organization=invitation.organization, user=user).exists():
         raise ValidationError('Ya sos integrante de esta organización.')
+    plans.require_writable(invitation.organization)
+    plans.check_join(invitation.organization, invitation.role)
 
     membership = Membership.objects.create(
         organization=invitation.organization, user=user, role=invitation.role

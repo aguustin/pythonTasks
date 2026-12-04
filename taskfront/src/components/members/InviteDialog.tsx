@@ -14,12 +14,12 @@ import { ROLE_LABELS, type OrgRole } from '@/lib/labels'
 import { invitableRoles } from '@/lib/permissions'
 
 /** S9 · Invitar: se genera un link de un solo uso; si hay email, además se envía por correo. */
-export function InviteButton({ myRole, organization }: { myRole: OrgRole; organization: string }) {
+export function InviteButton({ myRole, organization, guests = true }: { myRole: OrgRole; organization: string; guests?: boolean }) {
   const [open, setOpen] = useState(false)
   const [created, setCreated] = useState<InvitationCreated | null>(null)
   const [error, setError] = useState<{ message?: string; email?: string } | null>(null)
   const [pending, startTransition] = useTransition()
-  const roles = invitableRoles(myRole)
+  const roles = invitableRoles(myRole).filter((r) => guests || r !== 'guest')
   if (roles.length === 0) return null
 
   const close = () => {

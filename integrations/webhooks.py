@@ -23,6 +23,7 @@ from django.conf import settings
 from django.db.models import F
 from django.utils import timezone
 
+from workspaces import plans
 from integrations.models import Webhook
 from tasksManager.mail import run_later
 
@@ -155,7 +156,8 @@ def dispatch(activity):
         return
     board = activity.board
     hooks = Webhook.objects.filter(organization_id=board.organization_id, enabled=True)
-    if not hooks.exists():
+    # Sin webhooks en el plan (p. ej. después de bajar) no se envía nada, pero no se borran.
+    if not hooks.exists() or not plans.has_feature(board.organization, plans.WEBHOOKS):
         return
     task = activity.task
     if activity.verb == 'task_moved' and task is not None and task.column.is_done:

@@ -11,7 +11,8 @@ class MembershipInline(admin.TabularInline):
 
 @admin.register(Organization)
 class OrganizationAdmin(admin.ModelAdmin):
-    list_display = ['id', 'name', 'created_by', 'created_at']
+    list_display = ['id', 'name', 'plan', 'created_by', 'created_at']
+    list_filter = ['plan']
     search_fields = ['name']
     inlines = [MembershipInline]
 

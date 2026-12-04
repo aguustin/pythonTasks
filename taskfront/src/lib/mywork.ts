@@ -9,6 +9,8 @@
 import { daysBetween, type Priority, type Task } from './tasks.ts'
 
 export type MyTask = Task & {
+  /** Organización en solo lectura (pago vencido). */
+  read_only?: boolean
   board_title: string
   board_color: string
   organization: number

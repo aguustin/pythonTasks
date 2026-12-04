@@ -1,17 +1,35 @@
 from rest_framework import serializers
 
 from accounts.serializers import UserPublicSerializer
+from workspaces import plans
 from workspaces.models import AuditEvent, Invitation, Membership, Organization, OrgRole
 
 
 class OrganizationSerializer(serializers.ModelSerializer):
     my_role = serializers.CharField(read_only=True)
     members_count = serializers.IntegerField(read_only=True)
+    plan_name = serializers.SerializerMethodField()
+    plan_features = serializers.SerializerMethodField()
+    account = serializers.SerializerMethodField()
+    plan = serializers.SerializerMethodField()  # el efectivo (Gratis si terminó la prueba)
 
     class Meta:
         model = Organization
-        fields = ['id', 'name', 'created_at', 'my_role', 'members_count', 'project_creation', 'retention_days']
+        fields = ['id', 'name', 'created_at', 'my_role', 'members_count', 'project_creation', 'retention_days',
+                  'plan', 'plan_name', 'plan_features', 'account']
         read_only_fields = ['id', 'created_at']
+
+    def get_plan_name(self, obj):
+        return plans.plan_of(obj).name
+
+    def get_plan(self, obj):
+        return plans.plan_of(obj).code
+
+    def get_account(self, obj):
+        return plans.account(obj)
+
+    def get_plan_features(self, obj):
+        return sorted(plans.plan_of(obj).features)
 
     def validate_name(self, value):
         value = value.strip()

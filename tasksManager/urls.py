@@ -15,6 +15,7 @@ api_v1 = [
     path('', include('boards.urls')),
     path('', include('notifications.urls')),
     path('', include('integrations.urls')),
+    path('', include('billing.urls')),
 ]
 
 urlpatterns = [

@@ -53,12 +53,12 @@ export function ArchivedBanner({ projectId, canRestore }: { projectId: number; c
 }
 
 /** S7 · General: nombre, descripción, color, estado y fechas. */
-export function GeneralForm({ project }: { project: Project }) {
+export function GeneralForm({ project, locked = false }: { project: Project; locked?: boolean }) {
   const toast = useToast()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [color, setColor] = useState(project.color)
-  const readOnly = Boolean(project.archived_at)
+  const readOnly = Boolean(project.archived_at) || locked
 
   const submit = (form: FormData) =>
     start(async () => {
@@ -111,14 +111,15 @@ function ImpactList({ preview }: { preview: AccessPreview }) {
 }
 
 /** S7 · Acceso y miembros. Restringir o quitar personas avisa antes a quién deja sin acceso (D18). */
-export function AccessAndMembers({ project, members, orgPeople, myUserId }: {
+export function AccessAndMembers({ project, members, orgPeople, myUserId, locked = false }: {
   project: Project
+  locked?: boolean
   members: ProjectMember[]
   orgPeople: { id: number; full_name: string }[]
   myUserId: number
 }) {
   const toast = useToast()
-  const readOnly = Boolean(project.archived_at)
+  const readOnly = Boolean(project.archived_at) || locked
   const [access, setAccess] = useState({ visibility: project.visibility, orgRole: project.organization_role })
   const [pending, start] = useTransition()
   const [confirm, setConfirm] = useState<null | { kind: 'access'; preview: AccessPreview } | { kind: 'remove'; member: ProjectMember; preview: AccessPreview | null }>(null)

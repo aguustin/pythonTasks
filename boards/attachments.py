@@ -22,6 +22,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from workspaces import plans
 from boards import services
 from boards.access import RoleCache, has_role, require_writable, visible_boards
 from boards.models import Activity, Attachment, BoardRole, Task
@@ -117,6 +118,7 @@ class TaskAttachmentsView(generics.GenericAPIView):
             raise ValidationError({'file': 'El archivo está vacío.'})
         if task.attachments.count() >= MAX_PER_TASK:
             raise ValidationError({'file': f'Una tarea puede tener hasta {MAX_PER_TASK} adjuntos.'})
+        plans.check_upload(task.board.organization, upload.size)
         name = _clean_name(upload.name)
         ext = name.rsplit('.', 1)[-1].lower() if '.' in name else ''
         head = upload.read(64)

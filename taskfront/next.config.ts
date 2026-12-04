@@ -15,6 +15,10 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
   reactStrictMode: true,
+  // Solo desarrollo: permite usar la app por un túnel de ngrok (p. ej. para volver del checkout de
+  // Mercado Pago). Sin esto, Next bloquea sus archivos de desarrollo y la página no responde.
+  // También la red local (probar desde el celular u otra PC por la IP).
+  allowedDevOrigins: ['*.ngrok-free.app', '*.ngrok-free.dev', '*.ngrok.app', '*.ngrok.io', '192.168.*.*', '10.*.*.*'],
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },

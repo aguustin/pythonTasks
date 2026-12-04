@@ -6,11 +6,13 @@ import { InviteButton } from '@/components/members/InviteDialog'
 import { LeaveOrganization } from '@/components/members/LeaveOrganization'
 import { MembersList } from '@/components/members/MembersList'
 import { TeamsList } from '@/components/members/TeamsList'
+import { PlanNote } from '@/components/plans/PlanGate'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageBar, PageBody } from '@/components/ui/PageHeader'
 import { plural } from '@/lib/format'
 import { isManager } from '@/lib/permissions'
 import { requireUser } from '@/lib/server/dal'
+import { hasFeature, isReadOnly } from '@/lib/plans'
 import { getMembers, getPendingInvitations, getTeams, requireActiveOrganization } from '@/lib/server/organization'
 
 export const metadata: Metadata = { title: 'Integrantes' }
@@ -57,16 +59,19 @@ export default async function MembersPage({ searchParams }: PageProps<'/integran
           { key: 'equipos', label: 'Equipos', href: '/integrantes?vista=equipos', count: teams.length },
           ...(manager ? [{ key: 'invitaciones', label: 'Invitaciones pendientes', href: '/integrantes?vista=invitaciones', count: invitations.length }] : []),
         ]}
-        actions={manager ? <InviteButton myRole={org.my_role} organization={org.name} /> : undefined}
+        actions={manager && !isReadOnly(org) ? <InviteButton myRole={org.my_role} organization={org.name} guests={hasFeature(org, 'guests')} /> : undefined}
       />
       <PageBody>
         {view === 'invitaciones' ? (
           <InvitationsList invitations={invitations} />
         ) : view === 'equipos' ? (
-          <TeamsList teams={teams} canManage={manager}
+          <div className="grid gap-4">
+            {!hasFeature(org, 'teams') && <PlanNote feature="teams" />}
+            <TeamsList teams={teams} canManage={manager} canCreate={hasFeature(org, 'teams') && !isReadOnly(org)}
             people={members.map((m) => ({ id: m.user.id, full_name: m.user.full_name, email: m.user.email }))} />
+          </div>
         ) : (
-          <MembersList members={members} myRole={org.my_role} myUserId={user.id} organization={org.name} />
+          <MembersList members={members} myRole={org.my_role} myUserId={user.id} organization={org.name} guests={hasFeature(org, 'guests')} />
         )}
 
         {!manager && (

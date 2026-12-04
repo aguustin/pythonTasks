@@ -49,6 +49,8 @@ export function auditText(e: Pick<AuditEvent, 'verb' | 'target' | 'data'>): stri
     }
     case 'org_webhook_created': return `creó un webhook hacia ${t}`
     case 'org_webhook_deleted': return `eliminó el webhook hacia ${t}`
+    case 'org_plan_changed': return `cambió el plan a ${q(t)}`
+    case 'org_subscription_cancelled': return `canceló la suscripción del plan ${q(t)}`
     case 'member_joined': return `se sumó a la organización como ${orgRole(d.role)}`
     case 'member_role_changed': return `cambió el rol de ${t}: de ${orgRole(d.from)} a ${orgRole(d.to)}`
     case 'member_removed': return `quitó a ${t} de la organización`

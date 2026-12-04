@@ -8,7 +8,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from workspaces import audit
+from workspaces import audit, plans
 from workspaces.access import can_manage_member, require_manager, require_membership, require_owner
 from workspaces.models import AuditEvent, Invitation, Membership, Organization, OrgRole
 from workspaces.serializers import (
@@ -53,11 +53,20 @@ class OrganizationViewSet(viewsets.ModelViewSet):
         audit.record(self.request, org.pk, AuditEvent.Verb.ORG_CREATED, target=org.name)
         serializer.instance = self.get_queryset().get(pk=org.pk)
 
+    @action(detail=True, methods=['get'])
+    def plan(self, request, pk=None):
+        """GET /organizations/<pk>/plan/ — plan, uso y límites (propietarios y administradores)."""
+        membership = require_membership(request.user, pk)
+        require_manager(membership)
+        return Response(plans.summary(membership.organization))
+
     def perform_update(self, serializer):
         membership = require_membership(self.request.user, serializer.instance.pk)
         require_manager(membership)
         if 'retention_days' in serializer.validated_data and membership.role != OrgRole.OWNER:
             raise PermissionDenied('Solo un propietario puede cambiar la retención de datos.')
+        if 'retention_days' in serializer.validated_data:
+            plans.require_feature(serializer.instance, plans.RETENTION)
         before = {f: getattr(serializer.instance, f) for f in ('name', 'project_creation', 'retention_days')}
         org = serializer.save()
         changes = {f: {'from': before[f], 'to': getattr(org, f)} for f in before if before[f] != getattr(org, f)}
@@ -111,6 +120,8 @@ class MembershipViewSet(
         new_role = serializer.validated_data.get('role', target.role)
         if new_role == OrgRole.OWNER and self.my_membership.role != OrgRole.OWNER:
             raise PermissionDenied('Solo un propietario puede nombrar a otro propietario.')
+        if new_role != target.role:
+            plans.check_role_change(target.organization, new_role)
         old_role = target.role
         change_role(target, new_role)
         if old_role != new_role:
@@ -174,6 +185,8 @@ class InvitationViewSet(
         org_id = self.kwargs['org_pk']
         if email and Membership.objects.filter(organization_id=org_id, user__email__iexact=email).exists():
             raise ValidationError({'email': 'Esa persona ya es integrante de la organización.'})
+        plans.require_writable(Organization.objects.get(pk=org_id))
+        plans.check_invite(Organization.objects.get(pk=org_id), serializer.validated_data.get('role', OrgRole.MEMBER))
         invitation = serializer.save(organization_id=org_id, created_by=self.request.user)
         audit.record(self.request, org_id, AuditEvent.Verb.INVITATION_CREATED,
                      target=invitation.email or 'link abierto', role=invitation.role)
@@ -232,6 +245,7 @@ class AuditListView(generics.ListAPIView):
     def get_queryset(self):
         membership = require_membership(self.request.user, self.kwargs['org_pk'])
         require_manager(membership)
+        plans.require_feature(membership.organization, plans.AUDIT)
         audit.purge(membership.organization)
         qs = AuditEvent.objects.filter(organization_id=self.kwargs['org_pk']).select_related('actor')
         params = self.request.query_params

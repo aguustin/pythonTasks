@@ -1,6 +1,7 @@
 import 'server-only'
 
 import type { OrgRole } from '../labels.ts'
+import type { BillingSummary, PlanSummary } from '../plans.ts'
 import { apiRead, getActiveOrganization, type Organization } from './dal.ts'
 
 export type Member = {
@@ -55,4 +56,16 @@ export async function getTeams(orgId: number): Promise<Team[]> {
   const res = await apiRead<Team[]>(`/organizations/${orgId}/teams/`)
   if (!res.ok) throw new Error('No se pudieron cargar los equipos.')
   return res.data
+}
+
+/** Plan, uso y límites de la organización (solo propietarios y administradores). */
+export async function getPlanSummary(orgId: number): Promise<PlanSummary | null> {
+  const res = await apiRead<PlanSummary>(`/organizations/${orgId}/plan/`)
+  return res.ok ? res.data : null
+}
+
+/** Suscripción y precios en pesos (solo propietarios y administradores). */
+export async function getBilling(orgId: number): Promise<BillingSummary | null> {
+  const res = await apiRead<BillingSummary>(`/organizations/${orgId}/billing/`)
+  return res.ok ? res.data : null
 }

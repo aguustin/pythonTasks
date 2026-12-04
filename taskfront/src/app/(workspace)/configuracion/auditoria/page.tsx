@@ -3,11 +3,13 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 
 import { AuditControls } from '@/components/audit/AuditControls'
+import { PlanGate } from '@/components/plans/PlanGate'
 import { Avatar } from '@/components/ui/Badges'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { PageBar, PageBody } from '@/components/ui/PageHeader'
 import { AUDIT_CATEGORIES, auditText, retentionLabel } from '@/lib/audit'
 import { isManager } from '@/lib/permissions'
+import { hasFeature } from '@/lib/plans'
 import { AUDIT_PAGE_SIZE, getAudit } from '@/lib/server/audit'
 import { getMembers, requireActiveOrganization } from '@/lib/server/organization'
 
@@ -35,6 +37,14 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
             La auditoría registra los cambios de personas, acceso y proyectos de la organización.
           </EmptyState>
         </PageBody>
+      </>
+    )
+  }
+  if (!hasFeature(org, 'audit')) {
+    return (
+      <>
+        <PageBar title="Auditoría" crumbs={crumbs} meta={org.name} />
+        <PageBody><PlanGate feature="audit" planName={org.plan_name} manager /></PageBody>
       </>
     )
   }

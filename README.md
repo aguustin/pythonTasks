@@ -269,6 +269,19 @@ en Resend). Sin `SECRET_KEY` la app no arranca. `CORS_ALLOWED_ORIGINS` queda vac
 llama a la API.
 Si no se configura Cloudinary (`CLOUD_NAME`, `CLOUD_API_KEY`, `CLOUD_API_SECRET`) las imágenes
 se guardan en disco.
+Planes y cobro: los límites de cada plan están en `workspaces/plans.py` (Gratis por defecto; se cambia a mano en el
+admin o pagando). El cobro usa suscripciones de Mercado Pago: cargar `MP_ACCESS_TOKEN` (las de "Credenciales de prueba" para
+el sandbox), `MP_WEBHOOK_SECRET` y `BILLING_USD_ARS` (cotización para pasar los precios en dólares a pesos), y en el
+panel de Mercado Pago apuntar el webhook (eventos de suscripciones) a `<API>/api/v1/billing/mercadopago/webhook/`.
+Sin token, el pago desde la app queda desactivado.
+Al cambiar `BILLING_USD_ARS`, `python manage.py actualizar_precios` muestra cuánto cambiaría cada suscripción activa y
+`--aplicar` lo programa: los aumentos se avisan por email y rigen a los `BILLING_PRICE_NOTICE_DAYS` (30) días; las bajas,
+en el momento. El cron diario cambia el monto en Mercado Pago cuando llega la fecha.
+Las organizaciones nuevas tienen `TRIAL_DAYS` (30) de prueba del plan Equipo y después pasan a Gratis. Si vence un
+pago hay 7 días de gracia y después la organización queda en solo lectura hasta pagar (o pasar a Gratis); si se
+cancela, el plan sigue hasta el fin de lo pagado y pasa a Gratis. Nunca se borran datos. Los avisos por email a los
+propietarios los manda `python manage.py revisar_cobros` (cron, una vez por día).
+
 Avisos por email: "te asignó" y "te mencionó" salen en el momento; el resumen diario lo manda
 `python manage.py enviar_resumen_diario` (cron, una vez por día, p. ej. 8:00). Cada persona los apaga en su perfil.
 Correo: `RESEND_API_KEY`, o cualquier SMTP con `EMAIL_HOST`/`EMAIL_PORT`/`EMAIL_HOST_USER`/`EMAIL_HOST_PASSWORD`;
@@ -284,3 +297,7 @@ Si se cambian las claves, cada dispositivo tiene que volver a activar los avisos
   con PostgreSQL administrado. Respeta `PORT` y `WEB_CONCURRENCY`.
 - **Frontend:** Vercel o Docker (`taskfront/Dockerfile`), con `API_URL`, `SESSION_SECRET` y `BFF_SHARED_SECRET`.
   El navegador nunca llama a la API directamente.
+- **Tareas diarias:** un Cron Job de Render con la misma imagen del backend y las mismas variables de entorno,
+  comando `python manage.py tareas_diarias`, horario `0 11 * * *` (8:00 de Argentina). Corre la retención de datos,
+  los avisos de cobro (`revisar_cobros`) y el resumen diario por email (`enviar_resumen_diario`); si una falla, las
+  demás corren igual y el job queda marcado con error.

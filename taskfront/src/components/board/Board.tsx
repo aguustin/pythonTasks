@@ -66,8 +66,10 @@ const attempt = <T,>(fn: () => Promise<ActionResult<T>>): Promise<ActionResult<T
  *   avance del proyecto, columnas y menú lateral).
  * - Los filtros solo ocultan tarjetas: el orden se calcula siempre sobre la columna completa.
  */
-export function Board({ projectId, columns, tasks, role, me, archived, today, people, detail, labels: serverLabels, view = 'board', projectColor = '', fields = NO_FIELDS, categories = NO_CATEGORIES }: {
+export function Board({ projectId, columns, tasks, role, me, archived, today, people, detail, labels: serverLabels, view = 'board', projectColor = '', fields = NO_FIELDS, categories = NO_CATEGORIES, dependencies = true }: {
   projectId: number
+  /** El plan incluye dependencias (si no, solo se ven las que ya había). */
+  dependencies?: boolean
   columns: Column[]
   tasks: Task[]
   role: BoardRole
@@ -620,7 +622,7 @@ export function Board({ projectId, columns, tasks, role, me, archived, today, pe
         <TaskPanel projectId={projectId} task={openTaskData} labels={labels} onCreateLabel={addLabel}
           onChecklistCounts={(total, done) => setChecklistCounts(openId, total, done)} onAttachmentsCount={(n) => setAttachmentsCount(openId, n)} missing={!openTaskData && (localOpen === undefined || detailMissing === openId)}
           detail={openDetail} columns={columns} currentColumn={openColumn} people={people} me={me} role={role}
-          canEdit={canAdd} canMove={openTaskData ? movable(openTaskData) : false} archived={archived} today={today}
+          canEdit={canAdd} canLinkDependencies={canAdd && dependencies} canMove={openTaskData ? movable(openTaskData) : false} archived={archived} today={today}
           onClose={closeTask}
           onSave={(changes) => saveTask(openId, changes)}
           onMove={(columnId) => moveTo(openId, columnId)}

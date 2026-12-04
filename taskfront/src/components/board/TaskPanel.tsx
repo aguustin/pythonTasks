@@ -38,7 +38,8 @@ const control = 'h-9 w-full rounded-[var(--radius-field)] border border-input-bo
  * propia (?tarea=id). Cada campo se guarda solo, al salir de él o al elegir un valor; si la API
  * lo rechaza, vuelve al valor anterior y se avisa. Esc cierra.
  */
-export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLabel, onChecklistCounts, onAttachmentsCount, columns, currentColumn, people, me, role, canEdit, canMove, archived, today, onClose, onSave, onMove, onDelete, parentTask, subtasks, canToggleSubtask, onToggleSubtask, onCreateSubtask, onOpenTask, fields, categories, boardTasks, isTaskDone, onAddDependency, onRemoveDependency }: {
+export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLabel, onChecklistCounts, onAttachmentsCount, columns, currentColumn, people, me, role, canEdit, canMove, archived, today, onClose, onSave, onMove, onDelete, parentTask, subtasks, canToggleSubtask, onToggleSubtask, onCreateSubtask, onOpenTask, fields, categories, boardTasks, isTaskDone, onAddDependency, onRemoveDependency, canLinkDependencies }: {
+  canLinkDependencies: boolean
   projectId: number
   task: Task | null
   /** La tarea no existe o no es de este proyecto. */
@@ -382,7 +383,7 @@ export function TaskPanel({ projectId, task, missing, detail, labels, onCreateLa
             )}
 
             {!shown.parent && (
-              <Dependencies task={shown} tasks={boardTasks} isDone={isTaskDone} today={today} canEdit={canEdit}
+              <Dependencies task={shown} tasks={boardTasks} isDone={isTaskDone} today={today} canEdit={canEdit && canLinkDependencies}
                 onAdd={onAddDependency} onRemove={onRemoveDependency} onOpen={onOpenTask} />
             )}
 

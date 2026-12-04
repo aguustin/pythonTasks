@@ -12,7 +12,7 @@ from rest_framework.response import Response
 
 from accounts.serializers import UserPublicSerializer
 from workspaces.access import require_manager, require_membership
-from workspaces import audit
+from workspaces import audit, plans
 from workspaces.models import AuditEvent, Membership, Team, TeamMember
 
 
@@ -84,6 +84,8 @@ class TeamViewSet(viewsets.ModelViewSet):
         return {**super().get_serializer_context(), 'org_id': self.kwargs['org_pk']}
 
     def perform_create(self, serializer):
+        plans.require_writable(self.membership.organization)
+        plans.require_feature(self.membership.organization, plans.TEAMS)
         team = serializer.save(organization_id=self.kwargs['org_pk'])
         audit.record(self.request, self.kwargs['org_pk'], AuditEvent.Verb.TEAM_CREATED, target=team.name)
 

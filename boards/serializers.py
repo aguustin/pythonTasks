@@ -440,14 +440,26 @@ class TaskSummarySerializer(TaskSerializer):
     is_done = serializers.BooleanField(source='column.is_done', read_only=True)
     # Si quien pide puede editar la tarea (editor o más, proyecto no archivado): para ofrecer cambiar la fecha.
     can_edit = serializers.SerializerMethodField()
+    # La organización está en solo lectura (pago vencido): no se puede completar ni editar.
+    read_only = serializers.SerializerMethodField()
     parent_title = serializers.CharField(read_only=True, default=None)  # anotado en tasks_queryset
 
     class Meta(TaskSerializer.Meta):
-        fields = TaskSerializer.Meta.fields + ['board_title', 'board_color', 'organization', 'column_name', 'is_done', 'can_edit', 'parent_title']
+        fields = TaskSerializer.Meta.fields + ['board_title', 'board_color', 'organization', 'column_name', 'is_done', 'can_edit', 'read_only', 'parent_title']
+
+    def get_read_only(self, task):
+        from workspaces import plans
+        from workspaces.models import Organization
+
+        states = self.context.setdefault('org_read_only', {})
+        org_id = task.board.organization_id
+        if org_id not in states:
+            states[org_id] = plans.billing_state(Organization.objects.get(pk=org_id)) == plans.READ_ONLY
+        return states[org_id]
 
     def get_can_edit(self, task):
         request = self.context.get('request')
-        if request is None or task.board.archived_at is not None:
+        if request is None or task.board.archived_at is not None or self.get_read_only(task):
             return False
         cache = self.context.get('role_cache')
         if cache is None:

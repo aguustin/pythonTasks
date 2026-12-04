@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 from accounts.models import User
 from boards.access import visible_boards
 from boards.models import Task
+from workspaces import plans
 from workspaces.access import require_membership
 from workspaces.models import Membership, OrgRole, Team, TeamMember
 
@@ -58,7 +59,8 @@ class WorkloadView(APIView):
     """
 
     def get(self, request, org_pk):
-        require_membership(request.user, org_pk)
+        membership = require_membership(request.user, org_pk)
+        plans.require_feature(membership.organization, plans.WORKLOAD)
         today = timezone.localdate()
         end_this = today + timedelta(days=6 - today.weekday())  # domingo
         end_next = end_this + timedelta(days=7)

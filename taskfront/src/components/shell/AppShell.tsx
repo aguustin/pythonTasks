@@ -80,7 +80,7 @@ export function AppShell({ user, meId, organizations, activeOrgId, projects, mor
   const [search, setSearch] = useState(false)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      if (e.key?.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
       if (document.querySelector('dialog[open]')) return
       e.preventDefault()
       setSearch(true)

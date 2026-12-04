@@ -5,6 +5,7 @@ import { ArchivedBanner } from '@/components/projects/ProjectSettings'
 import { PageBar } from '@/components/ui/PageHeader'
 import { canCreateProjects } from '@/lib/permissions'
 import { isLeader } from '@/lib/projects'
+import { hasFeature, isReadOnly } from '@/lib/plans'
 import { requireActiveOrganization } from '@/lib/server/organization'
 import { getProject } from '@/lib/server/projects'
 
@@ -21,7 +22,7 @@ export default async function ProjectLayout({ children, params }: LayoutProps<'/
           { key: 'tablero', label: 'Tablero', href: base },
           { key: 'lista', label: 'Lista', href: `${base}/lista` },
           { key: 'calendario', label: 'Calendario', href: `${base}/calendario` },
-          { key: 'cronograma', label: 'Cronograma', href: `${base}/cronograma` },
+          ...(hasFeature(org, 'custom_fields') ? [{ key: 'cronograma', label: 'Cronograma', href: `${base}/cronograma` }] : []),
           { key: 'actividad', label: 'Actividad', href: `${base}/actividad` },
           ...(isLeader(project) ? [{ key: 'configuracion', label: 'Configuración', href: `${base}/configuracion` }] : []),
         ]}
@@ -31,8 +32,8 @@ export default async function ProjectLayout({ children, params }: LayoutProps<'/
               <ProgressBar project={project} width="w-20" showCount />
               <AccessBadge project={project} />
             </span>
-            {!project.archived_at && project.my_role !== 'viewer' && <ImportTasks projectId={project.id} />}
-            {canCreateProjects(org) && <DuplicateProject projectId={project.id} title={project.title} isLeader={isLeader(project)} />}
+            {!project.archived_at && !isReadOnly(org) && project.my_role !== 'viewer' && hasFeature(org, 'import') && <ImportTasks projectId={project.id} />}
+            {canCreateProjects(org) && !isReadOnly(org) && <DuplicateProject projectId={project.id} title={project.title} isLeader={isLeader(project)} />}
           </>
         }
       />

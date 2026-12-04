@@ -1,6 +1,6 @@
 'use client'
 
-import { BarChart3, Bell, FolderKanban, House, ListChecks, Plus, Search, Settings, Star, Users, type LucideIcon } from 'lucide-react'
+import { BarChart3, Bell, CreditCard, FolderKanban, House, ListChecks, Plus, Search, Settings, Star, Users, type LucideIcon } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
@@ -12,7 +12,7 @@ import { progress } from '@/lib/projects'
 import { OrgSwitcher } from './OrgSwitcher'
 import { UserMenu } from './UserMenu'
 
-type Item = { href: string; label: string; icon: LucideIcon; exact?: boolean; badge?: number }
+type Item = { href: string; label: string; icon: LucideIcon; exact?: boolean; badge?: number; /** Subruta con su propio ítem. */ except?: string }
 
 export type SidebarProject = { id: number; title: string; color: string; tasks_done: number; tasks_total: number; is_favorite: boolean }
 
@@ -29,12 +29,15 @@ const MY_WORK: Item[] = [
 const FOOTER: Item[] = [
   { href: '/integrantes', label: 'Integrantes', icon: Users },
   { href: '/reportes', label: 'Reportes', icon: BarChart3 },
-  { href: '/configuracion', label: 'Configuración', icon: Settings },
+  { href: '/configuracion', label: 'Configuración', icon: Settings, except: '/configuracion/plan' },
+  // Solo propietarios y administradores (ver el filtro abajo).
+  { href: '/configuracion/plan', label: 'Plan y facturación', icon: CreditCard },
 ]
 
 function NavLink({ item, onNavigate }: { item: Item; onNavigate?: () => void }) {
   const pathname = usePathname()
-  const active = pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`))
+  const active = (pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`)))
+    && !(item.except && pathname.startsWith(item.except))
   const Icon = item.icon
   return (
     <Link
@@ -102,7 +105,9 @@ export function Sidebar({ organizations, activeOrgId, user, projects, moreProjec
   /** Avisos sin leer (contador de Notificaciones). */
   unread: number
 }) {
-  const guest = organizations.find((o) => o.id === activeOrgId)?.my_role === 'guest'
+  const myRole = organizations.find((o) => o.id === activeOrgId)?.my_role
+  const guest = myRole === 'guest'
+  const manager = myRole === 'owner' || myRole === 'admin'
   return (
     <div className="flex h-full flex-col bg-sidebar px-3 pb-3 pt-4">
       <Link href="/inicio" onClick={onNavigate} className="mb-3 px-1" aria-label="Velatrix One · Projects — Inicio">
@@ -136,7 +141,7 @@ export function Sidebar({ organizations, activeOrgId, user, projects, moreProjec
         </Group>
         <ul className="mt-auto space-y-0.5 border-t border-sidebar-border pt-3">
           {/* Los invitados no ven la lista de integrantes ni los equipos. */}
-          {FOOTER.filter((item) => !(guest && item.href === '/integrantes'))
+          {FOOTER.filter((item) => !(guest && item.href === '/integrantes') && (manager || item.href !== '/configuracion/plan'))
             .map((item) => <li key={item.href}><NavLink item={item} onNavigate={onNavigate} /></li>)}
         </ul>
       </nav>

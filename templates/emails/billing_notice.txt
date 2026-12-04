@@ -1,0 +1,10 @@
+{% autoescape off %}{{ title }}
+
+{{ body }}
+
+Ver el plan:
+{{ url }}
+
+—
+Velatrix One · Projects — Gestión de proyectos y equipos · por Velatrix
+{% endautoescape %}
